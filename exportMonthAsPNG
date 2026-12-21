@@ -1,0 +1,55 @@
+const SYNC_API_URL = "/api/hours"; // Reemplaza por tu endpoint real (Supabase, Firebase o backend propio)
+
+function getAuthToken() {
+  return localStorage.getItem("chronoglass_token") || "";
+}
+
+async function saveDayEntryCloud(entry) {
+  const userId = localStorage.getItem("chronoglass_user_id");
+  const localKey = `chronoglass_entries_${userId || "guest"}`;
+  const current = JSON.parse(localStorage.getItem(localKey) || "{}");
+
+  current[entry.date] = {
+    ...entry,
+    updatedAt: new Date().toISOString()
+  };
+  localStorage.setItem(localKey, JSON.stringify(current));
+
+  if (!userId || !SYNC_API_URL) return current[entry.date];
+
+  const res = await fetch(SYNC_API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {})
+    },
+    body: JSON.stringify({ userId, entry: current[entry.date] })
+  });
+
+  if (!res.ok) throw new Error("No se pudo sincronizar el registro en la nube");
+  return res.json();
+}
+
+async function loadMonthEntriesCloud(monthKey) {
+  const userId = localStorage.getItem("chronoglass_user_id");
+  const localKey = `chronoglass_entries_${userId || "guest"}`;
+  const localData = JSON.parse(localStorage.getItem(localKey) || "{}");
+
+  if (!userId || !SYNC_API_URL) return localData;
+
+  try {
+    const url = `${SYNC_API_URL}?userId=${encodeURIComponent(userId)}&month=${encodeURIComponent(monthKey)}`;
+    const res = await fetch(url, {
+      cache: "no-store",
+      headers: getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}
+    });
+    if (!res.ok) return localData;
+
+    const remoteData = await res.json();
+    const merged = { ...localData, ...(remoteData.entries || remoteData) };
+    localStorage.setItem(localKey, JSON.stringify(merged));
+    return merged;
+  } catch {
+    return localData;
+  }
+}

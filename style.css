@@ -1,0 +1,39 @@
+/* CHRONOGLASS PRO — ESTILOS GLASSMORFISMO MULTI-DISPOSITIVO */
+:root {
+  --bg-dark: #090d16;
+  --glass-bg: rgba(18, 24, 38, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.12);
+}
+
+html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+body { background-color: var(--bg-dark); color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow-x: hidden; }
+
+.orb { position: fixed; border-radius: 9999px; filter: blur(80px); z-index: -1; pointer-events: none; transform: translateZ(0); }
+.orb-1 { width: 380px; height: 380px; background: rgba(6, 182, 212, 0.18); top: -80px; left: -80px; }
+.orb-2 { width: 420px; height: 420px; background: rgba(99, 102, 241, 0.18); top: 35%; right: -120px; }
+.orb-3 { width: 340px; height: 340px; background: rgba(16, 185, 129, 0.14); bottom: -60px; left: 25%; }
+
+.glass-panel { background: var(--glass-bg); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--glass-border); }
+.glass-panel-soft { background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); }
+
+.glass-input { background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.14); color: #fff; outline: none; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.glass-input:focus { border-color: rgba(34, 211, 238, 0.7); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.2); }
+.glass-input:-webkit-autofill, .glass-input:-webkit-autofill:focus { -webkit-text-fill-color: #f8fafc; -webkit-box-shadow: 0 0 0 1000px rgba(15, 23, 42, 0.92) inset; transition: background-color 5000s ease-in-out 0s; }
+
+.glass-btn { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); transition: all 0.2s ease; }
+.glass-btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.25); }
+
+.tab-btn.active-tab { background: rgba(6, 182, 212, 0.2); border-color: rgba(34, 211, 238, 0.5); color: #a5f3fc; }
+.cal-day { min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 0.85rem; cursor: pointer; overflow: hidden; transition: all 0.18s ease; }
+.view-transition { transition: opacity 0.25s ease, transform 0.25s ease; }
+.live-clock-digits { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 9999px; }
+
+@media (max-width: 640px) {
+  .glass-panel { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .glass-panel-soft { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .cal-day { min-height: 48px; font-size: 0.75rem; }
+}

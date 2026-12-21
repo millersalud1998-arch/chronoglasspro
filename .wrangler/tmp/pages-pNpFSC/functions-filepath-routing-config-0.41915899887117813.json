@@ -1,0 +1,21 @@
+{
+  "routes": [
+    {
+      "routePath": "/api/hours",
+      "mountPath": "/api",
+      "method": "GET",
+      "module": [
+        "api/hours.js:onRequestGet"
+      ]
+    },
+    {
+      "routePath": "/api/hours",
+      "mountPath": "/api",
+      "method": "POST",
+      "module": [
+        "api/hours.js:onRequestPost"
+      ]
+    }
+  ],
+  "baseURL": "/"
+}
