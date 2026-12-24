@@ -1,7 +1,7 @@
 {
   "name": "ChronoGlass Pro",
-  "short_name": "ChronoGlass",
-  "description": "Aplicación para el seguimiento de horas de trabajo y salarios.",
+  "short_name": "ChronoGlass Pro",
+  "description": "Aplicación PWA para el seguimiento de horas de trabajo, nómina y chat en tiempo real.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

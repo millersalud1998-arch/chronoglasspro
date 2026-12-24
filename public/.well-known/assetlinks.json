@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.chrome.glass.pro",
+      "sha256_cert_fingerprints": [
+        "F6:B0:D1:31:1C:1A:DF:19:96:30:1A:F5:0B:A1:75:5D:8E:A4:20:D8:E5:C6:D3:DB:FF:2D"
+      ]
+    }
+  }
+]
