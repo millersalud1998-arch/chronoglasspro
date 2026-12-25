@@ -10,7 +10,61 @@ const firebaseConfig = {
   measurementId: "G-EBVJLJRNXF"
 };
 
-initializeApp(firebaseConfig);
+let firebaseApp = null;
+try {
+  firebaseApp = initializeApp(firebaseConfig);
+} catch (err) {
+  console.warn("Firebase no se pudo inicializar:", err?.message || err);
+}
+
+// ⚠️ PEGA AQUÍ tu sitekey real de Turnstile (Cloudflare > Turnstile >
+// tu widget para chrosnoglasspro.com). Es la clave PÚBLICA, no la secreta.
+// Mientras siga el texto de ejemplo, Turnstile no se carga y no da errores.
+const TURNSTILE_SITE_KEY = "TU_TURNSTILE_SITE_KEY";
+let turnstileToken = "";
+let turnstileWidgetId = null;
+
+function initTurnstile() {
+  const box = document.getElementById("turnstile-widget");
+  const status = document.getElementById("turnstile-status");
+  if (!box || turnstileWidgetId !== null) return;
+  if (!/^0x[0-9A-Za-z_-]+$/.test(TURNSTILE_SITE_KEY)) {
+    if (status) {
+      status.textContent = "Verificación Turnstile pendiente de configurar.";
+      status.classList.remove("hidden");
+    }
+    return;
+  }
+  const render = () => {
+    if (!window.turnstile || turnstileWidgetId !== null) return;
+    turnstileWidgetId = window.turnstile.render(box, {
+      sitekey: TURNSTILE_SITE_KEY,
+      theme: "dark",
+      callback: (token) => { turnstileToken = token; },
+      "expired-callback": () => { turnstileToken = ""; },
+      "error-callback": () => {
+        turnstileToken = "";
+        if (status) {
+          status.textContent = "No se pudo cargar la verificación. Recarga la página.";
+          status.classList.remove("hidden");
+        }
+        return true; // error ya gestionado: sin ruido en consola
+      }
+    });
+  };
+  if (window.turnstile) { render(); return; }
+  const s = document.createElement("script");
+  s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  s.async = true;
+  s.onload = render;
+  s.onerror = () => {
+    if (status) {
+      status.textContent = "No se pudo cargar la verificación. Revisa tu conexión.";
+      status.classList.remove("hidden");
+    }
+  };
+  document.head.appendChild(s);
+}
 
 const STATUS_META = {
   online: { label: "En línea", dot: "bg-emerald-400" },
@@ -18,24 +72,34 @@ const STATUS_META = {
   idle:   { label: "Inactivo", dot: "bg-amber-400" }
 };
 
+function loadJSON(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
 const state = {
   currency: "PLN",
   timezone: "auto",
-  year: 2026,
-  month: 11,
-  selectedDay: "2026-12-20",
+  year: new Date().getFullYear(),
+  month: new Date().getMonth(),
+  selectedDay: new Date().toISOString().slice(0, 10),
   userStatus: localStorage.getItem("cg_status") || "online",
   activeChatRoom: "public",
   activeChatTitle: "🌐 Chat Público",
   deferredPrompt: null,
-  entries: JSON.parse(localStorage.getItem("cg_entries") || "{}"),
-  notes: JSON.parse(localStorage.getItem("cg_notes") || "[]"),
-  alarms: JSON.parse(localStorage.getItem("cg_alarms") || "[]"),
-  feedback: JSON.parse(localStorage.getItem("cg_feedback") || "[]"),
-  chatMessages: JSON.parse(localStorage.getItem("cg_chat") || '{"public":[]}'),
+  entries: loadJSON("cg_entries", {}),
+  notes: loadJSON("cg_notes", []),
+  alarms: loadJSON("cg_alarms", []),
+  feedback: loadJSON("cg_feedback", []),
+  chatMessages: loadJSON("cg_chat", '{"public":[]}'),
   directory: [
     { id: "u1", name: "Fari", status: "online" },
-    { id: "u2", name: "Soporte ChronoGlass Pro", status: "busy" },
+    { id: "u2", name: "Soporte ChrosnoGlassPro", status: "busy" },
     { id: "u3", name: "Turno Noche", status: "idle" }
   ]
 };
@@ -52,7 +116,7 @@ function triggerInstall() {
     state.deferredPrompt.prompt();
     state.deferredPrompt = null;
   } else {
-    showToast("Usa el menú del navegador para instalar ChronoGlass Pro.");
+    showToast("Usa el menú del navegador para instalar ChrosnoGlassPro.");
   }
 }
 
@@ -267,7 +331,7 @@ function searchChatUsers(query) {
     const meta = STATUS_META[u.status] || STATUS_META.idle;
     return `
       <button type="button" onclick="selectChatRoom('dm-${u.id}', '💬 ${u.name}')" class="glass-btn w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs cursor-pointer">
-        <span>${u.name}</span>
+        <span>${escapeHTML(u.name)}</span>
         <span class="w-2.5 h-2.5 rounded-full ${meta.dot}" title="${meta.label}"></span>
       </button>
     `;
@@ -304,7 +368,7 @@ function renderChatMessages() {
         <span>${STATUS_META[m.status]?.label || "En línea"}</span>
         <span>${m.at}</span>
       </div>
-      <div class="text-white">${m.text}</div>
+      <div class="text-white">${escapeHTML(m.text)}</div>
     </div>
   `).join("") || `<p class="text-xs text-slate-400">Sin mensajes en esta sala.</p>`;
 }
@@ -320,7 +384,7 @@ function saveNote(e) {
 function renderNotes() {
   const el = document.getElementById("notes-list");
   if (!el) return;
-  el.innerHTML = state.notes.map((n) => `<div class="glass-panel-soft rounded-2xl p-3.5"><div class="font-bold text-sm text-white">${n.title}</div><p class="text-xs text-slate-300 mt-1">${n.content}</p></div>`).join("");
+  el.innerHTML = state.notes.map((n) => `<div class="glass-panel-soft rounded-2xl p-3.5"><div class="font-bold text-sm text-white">${escapeHTML(n.title)}</div><p class="text-xs text-slate-300 mt-1">${escapeHTML(n.content)}</p></div>`).join("");
 }
 
 function addAlarm(e) {
@@ -334,7 +398,7 @@ function addAlarm(e) {
 function renderAlarms() {
   const el = document.getElementById("alarms-list");
   if (!el) return;
-  el.innerHTML = state.alarms.map((a) => `<div class="glass-panel-soft rounded-xl px-3.5 py-2 flex justify-between text-xs"><span class="font-mono text-amber-300">${a.time}</span><span>${a.label}</span></div>`).join("");
+  el.innerHTML = state.alarms.map((a) => `<div class="glass-panel-soft rounded-xl px-3.5 py-2 flex justify-between text-xs"><span class="font-mono text-amber-300">${a.time}</span><span>${escapeHTML(a.label)}</span></div>`).join("");
 }
 
 function submitFeedback(e) {
@@ -348,14 +412,28 @@ function submitFeedback(e) {
 function renderFeedback() {
   const el = document.getElementById("feedback-list");
   if (!el) return;
-  el.innerHTML = state.feedback.map((f) => `<div class="glass-panel-soft rounded-xl p-3 text-xs">${f.text}</div>`).join("");
+  el.innerHTML = state.feedback.map((f) => `<div class="glass-panel-soft rounded-xl p-3 text-xs">${escapeHTML(f.text)}</div>`).join("");
 }
 
 function openDownloadCenter() { document.getElementById("download-modal")?.classList.remove("hidden"); }
 function closeDownloadCenter() { document.getElementById("download-modal")?.classList.add("hidden"); }
-function exportMonthReport() { showToast("CSV listo"); }
-function exportMonthAsPNG() { showToast("PNG listo"); }
-function exportMonthAsPDF() { showToast("PDF listo"); }
+function exportMonthReport() {
+  const prefix = `${state.year}-${String(state.month + 1).padStart(2, "0")}-`;
+  const rows = [["fecha","entrada","salida","horas","tarifa","dia_pago","nota"]];
+  Object.entries(state.entries).sort().forEach(([k, v]) => {
+    if (!k.startsWith(prefix)) return;
+    rows.push([k, `${v.start || ""} ${v.startPeriod || ""}`, `${v.end || ""} ${v.endPeriod || ""}`,
+               v.hours || 0, v.rate || 0, v.isPayday ? "si" : "no", v.note || ""]);
+  });
+  const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `chrosnoglasspro-${prefix.slice(0, 7)}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  showToast("CSV descargado");
+}
+function exportMonthAsPNG() { showToast("Exportar PNG: próximamente"); }
+function exportMonthAsPDF() { showToast("Exportar PDF: próximamente"); }
 
 function showToast(msg) {
   const c = document.getElementById("toast-container");
@@ -368,8 +446,25 @@ function showToast(msg) {
 }
 
 setInterval(updateClock, 1000);
-document.addEventListener("DOMContentLoaded", () => {
+function initApp() {
   updateClock();
   searchChatUsers("");
+  initTurnstile();
   if (window.lucide?.createIcons) window.lucide.createIcons();
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initApp);
+} else {
+  initApp();
+}
+
+// Al cargar app.js como módulo, sus funciones no son globales:
+// se exponen las que usa el HTML en onclick/onchange/onsubmit.
+Object.assign(window, {
+  triggerInstall, socialLogin, handleCleanLogin, logout, setMyStatus,
+  switchTab, setCurrency, setManualTimezone, changeMonth, selectDay,
+  calculateHoursFromRange, updateLivePreview, saveDayEntry, deleteDayEntry,
+  searchChatUsers, selectChatRoom, sendChatMessage, saveNote, addAlarm,
+  submitFeedback, openDownloadCenter, closeDownloadCenter,
+  exportMonthReport, exportMonthAsPNG, exportMonthAsPDF, showToast
 });
