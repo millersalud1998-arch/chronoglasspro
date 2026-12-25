@@ -1,0 +1,126 @@
+rules_version = '2';
+
+// ChrosnoGlassPro — Firestore
+// Perfil: users/{uid}
+// Campos protegidos (solo administrador/backend):
+//   nombre, apellidos, telefono (opcional, formato E.164: +34600123456),
+//   paisRegistro (codigo ISO de 2 letras: ES, PL, CO...)
+// Campos que el propio usuario puede cambiar:
+//   fotoURL, fotoPath, actualizadoEn
+//
+// Administrador = custom claim de Firebase Auth: admin == true.
+// Ese claim se asigna SOLO desde backend/Admin SDK, nunca desde la web/app.
+// El Admin SDK y las Cloud Functions con privilegios omiten estas reglas,
+// asi que el backend debe validar igualmente los datos que escriba.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function validText(value, maxLength) {
+      return value is string
+        && value.size() >= 1
+        && value.size() <= maxLength;
+    }
+
+    function validPhone(data) {
+      return !('telefono' in data)
+        || data.telefono == null
+        || (data.telefono is string
+            && data.telefono.matches('^\\+[1-9][0-9]{7,14}$'));
+    }
+
+    function validPhotoFields(data, userId) {
+      return (!('fotoPath' in data)
+              || data.fotoPath == 'users/' + userId + '/avatar.png')
+        && (!('fotoURL' in data)
+            || data.fotoURL == null
+            || (data.fotoURL is string
+                && data.fotoURL.size() <= 2048
+                && data.fotoURL.matches('^https://.*')));
+    }
+
+    function validTimestamps(data) {
+      return (!('creadoEn' in data) || data.creadoEn is timestamp)
+        && (!('actualizadoEn' in data) || data.actualizadoEn is timestamp);
+    }
+
+    // Perfil completo: lo crea/completa el administrador o el backend.
+    function validFullProfile(data, userId) {
+      return data.keys().hasOnly([
+          'nombre', 'apellidos', 'telefono', 'paisRegistro',
+          'fotoURL', 'fotoPath', 'creadoEn', 'actualizadoEn'
+        ])
+        && data.keys().hasAll(['nombre', 'apellidos', 'paisRegistro'])
+        && validText(data.nombre, 80)
+        && validText(data.apellidos, 120)
+        && validPhone(data)
+        && data.paisRegistro is string
+        && data.paisRegistro.matches('^[A-Z]{2}$')
+        && validPhotoFields(data, userId)
+        && validTimestamps(data);
+    }
+
+    // Si el usuario sube su foto antes de que el administrador complete
+    // su perfil, solo puede crear un documento minimo con la foto.
+    // No puede incluir ningun campo protegido.
+    function validPhotoOnlyCreate(data, userId) {
+      return data.keys().hasOnly([
+          'fotoURL', 'fotoPath', 'creadoEn', 'actualizadoEn'
+        ])
+        && data.keys().hasAll(['fotoPath', 'creadoEn', 'actualizadoEn'])
+        && data.fotoPath == 'users/' + userId + '/avatar.png'
+        && validPhotoFields(data, userId)
+        && data.creadoEn == request.time
+        && data.actualizadoEn == request.time;
+    }
+
+    // El usuario solo puede tocar su foto. Cualquier intento de cambiar
+    // nombre, apellidos, telefono o paisRegistro queda rechazado.
+    function validPhotoOnlyUpdate(userId) {
+      let changed = request.resource.data
+        .diff(resource.data).affectedKeys();
+      return changed.hasOnly(['fotoURL', 'fotoPath', 'actualizadoEn'])
+        && request.resource.data.fotoPath
+             == 'users/' + userId + '/avatar.png'
+        && validPhotoFields(request.resource.data, userId)
+        && request.resource.data.actualizadoEn == request.time;
+    }
+
+    match /users/{userId} {
+      // Cada usuario lee solo su perfil; el administrador lee todos.
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if (isAdmin()
+                          && validFullProfile(request.resource.data, userId))
+                    || (isOwner(userId)
+                          && validPhotoOnlyCreate(request.resource.data, userId));
+
+      allow update: if (isAdmin()
+                          && validFullProfile(request.resource.data, userId))
+                    || (isOwner(userId)
+                          && validPhotoOnlyUpdate(userId));
+
+      allow delete: if isAdmin();
+    }
+
+    // Denegar todo lo demas por defecto. Cuando se definan nuevas
+    // colecciones (registros, notas, chat...), se anaden aqui reglas
+    // concretas para cada una; nunca una regla abierta.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

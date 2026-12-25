@@ -1,0 +1,51 @@
+rules_version = '2';
+
+// ChrosnoGlassPro — Cloud Storage
+// Unico archivo permitido por usuario:
+//   users/{uid}/avatar.png   (PNG, maximo 2 MiB)
+// El usuario puede cambiar/borrar su foto; el administrador tambien.
+// La foto la pueden ver los usuarios con sesion iniciada (para mostrarla
+// en el panel/chat), pero nadie sin sesion y nadie puede listar carpetas.
+//
+// Administrador = custom claim de Firebase Auth: admin == true.
+// Ese claim se asigna SOLO desde backend/Admin SDK, nunca desde la web/app.
+//
+// Nota: estas reglas comprueban el tipo declarado y el tamano. Para
+// verificar que el contenido es un PNG real (firma y dimensiones) y
+// recomprimirlo, hace falta validacion en backend/Cloud Function.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function validAvatar() {
+      return request.resource.contentType == 'image/png'
+        && request.resource.size > 0
+        && request.resource.size < 2 * 1024 * 1024;
+    }
+
+    match /users/{userId}/avatar.png {
+      allow get: if signedIn();
+      allow create, update: if (isOwner(userId) || isAdmin())
+                              && validAvatar();
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Denegar todo lo demas por defecto: sin subidas arbitrarias,
+    // sin listados y sin acceso publico.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

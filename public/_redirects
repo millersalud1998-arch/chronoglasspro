@@ -1,1 +1,3 @@
-/*    /index.html   200
+/download /?install=1 302
+/descargar /?install=1 302
+/app /?install=1 302

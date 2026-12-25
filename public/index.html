@@ -6,22 +6,102 @@
   <meta name="theme-color" content="#090d16" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="ChronoGlass Pro" />
+  <meta name="apple-mobile-web-app-title" content="ChrosnoGlassPro" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>ChronoGlass Pro — Control de Horas &amp; Nómina Inteligente</title>
+  <meta name="description" content="ChrosnoGlassPro — Control de hora y nómina" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://chrosnoglasspro.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ChrosnoGlassPro" />
+  <meta property="og:title" content="ChrosnoGlassPro — Control de Horas &amp; Nómina Inteligente" />
+  <meta property="og:description" content="ChrosnoGlassPro — Control de hora y nómina" />
+  <meta property="og:url" content="https://chrosnoglasspro.com/" />
+  <meta property="og:image" content="https://chrosnoglasspro.com/icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="ChrosnoGlassPro — Control de Horas &amp; Nómina Inteligente" />
+  <meta name="twitter:description" content="ChrosnoGlassPro — Control de hora y nómina" />
+  <meta name="twitter:image" content="https://chrosnoglasspro.com/icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <title>ChrosnoGlassPro — Control de Horas &amp; Nómina Inteligente</title>
 
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./style.css" />
 
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lucide@1.96.0/dist/umd/lucide.min.js"></script>
+  <script type="importmap">
+    { "imports": {
+      "firebase/app": "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js",
+      "firebase/auth": "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js",
+      "firebase/firestore": "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js",
+      "firebase/storage": "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js",
+      "firebase/analytics": "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js"
+    } }
+  </script>
+  <script src="./translations.js"></script>
 </head>
 <body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200 flex flex-col">
+  <!-- NIEVE: pega este bloque justo después de <body>, para que empiece
+       a caer desde el primer instante, antes de la presentación. -->
+  <canvas id="nieve" aria-hidden="true"></canvas>
+  <script>
+  (() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = document.getElementById('nieve');
+    const x = c.getContext('2d', { alpha: true });
+    if (!x) return; // navegador sin canvas: sin nieve, sin error
+    // Copo predibujado: dibujar la imagen es más fluido que trazar círculos.
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 32;
+    const sx = sprite.getContext('2d');
+    const grad = sx.createRadialGradient(16,16,0,16,16,16);
+    grad.addColorStop(0,'rgba(255,255,255,.95)');
+    grad.addColorStop(.55,'rgba(255,255,255,.75)');
+    grad.addColorStop(1,'rgba(255,255,255,0)');
+    sx.fillStyle = grad; sx.fillRect(0,0,32,32);
+
+    let w=0, h=0, copos=[], raf=0, ultimo=0, resizeTimer=0;
+    const crear = () => {
+      const dpr = Math.min(devicePixelRatio || 1, 1.5);
+      w = innerWidth; h = innerHeight;
+      c.width = Math.round(w*dpr); c.height = Math.round(h*dpr);
+      x.setTransform(dpr,0,0,dpr,0,0);
+      // Menos copos en pantallas pequeñas o equipos modestos: siempre fluido.
+      const total = Math.max(45, Math.min(140, Math.round(w/10)));
+      copos = Array.from({length: total}, () => ({
+        px: Math.random()*w, py: Math.random()*h,
+        r: 2.5 + Math.random()*6,          // tamaño del copo
+        v: 28 + Math.random()*62,          // píxeles por segundo
+        vaiven: Math.random()*Math.PI*2,
+        amplitud: 8 + Math.random()*18
+      }));
+    };
+    const nevar = (t) => {
+      // Movimiento por tiempo real: igual de fluido a 30, 60 o 120 Hz.
+      const dt = Math.min((t - ultimo) / 1000 || 0, .05);
+      ultimo = t;
+      x.clearRect(0,0,w,h);
+      for (const f of copos) {
+        f.py += f.v * dt;
+        if (f.py > h + 10) { f.py = -10; f.px = Math.random()*w; }
+        const px = f.px + Math.sin(t/900 + f.vaiven) * f.amplitud;
+        x.drawImage(sprite, px-f.r, f.py-f.r, f.r*2, f.r*2);
+      }
+      raf = requestAnimationFrame(nevar);
+    };
+    const arrancar = () => { if (!raf) { ultimo = performance.now(); raf = requestAnimationFrame(nevar); } };
+    const parar = () => { cancelAnimationFrame(raf); raf = 0; };
+    crear(); arrancar();
+    addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(crear, 150);
+    }, { passive: true });
+    // En segundo plano se pausa para no gastar batería y al volver
+    // continúa sin saltos.
+    document.addEventListener('visibilitychange', () =>
+      document.hidden ? parar() : arrancar());
+  })();
+  </script>
 
   <div class="orb orb-1"></div>
   <div class="orb orb-2"></div>
@@ -40,14 +120,14 @@
               <path d="M10 2h4M12 2v3M9.5 10h5l-2.5 3 2.5 3h-5l2.5-3-2.5-3z"></path>
             </svg>
           </div>
-          <span class="font-bold text-sm tracking-tight text-white">ChronoGlass <span class="text-cyan-400">Pro</span></span>
+          <span class="font-bold text-sm tracking-tight text-white">ChrosnoGlass <span class="text-cyan-400">Pro</span></span>
         </div>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
         <div class="flex items-center gap-1.5 bg-white/5 border border-white/10 rounded-xl px-2.5 py-1.5">
           <i data-lucide="languages" class="w-4 h-4 text-cyan-300"></i>
-          <select id="lang-selector" onchange="changeLanguage(this.value)" aria-label="Idioma" class="bg-transparent text-xs sm:text-sm font-medium text-white outline-none cursor-pointer">
+          <select id="lang-selector" onchange="changeLanguage(this.value)" aria-label="Idioma" data-i18n-aria-label="language" class="bg-transparent text-xs sm:text-sm font-medium text-white outline-none cursor-pointer">
             <option value="es" class="bg-slate-900">🇪🇸 Español</option>
             <option value="en" class="bg-slate-900">🇬🇧 English</option>
             <option value="de" class="bg-slate-900">🇩🇪 Deutsch</option>
@@ -80,7 +160,7 @@
               <i data-lucide="shield-check" class="w-6 h-6 text-slate-950"></i>
             </div>
             <div>
-              <h1 class="text-xl font-bold text-white">ChronoGlass Pro</h1>
+              <h1 class="text-xl font-bold text-white">ChrosnoGlassPro</h1>
               <p class="text-xs text-slate-400" data-i18n="auth_subtitle">Plataforma Segura Multi-Dispositivo</p>
             </div>
           </div>
@@ -90,36 +170,79 @@
 
       <!-- Cloudflare Turnstile -->
       <div class="flex justify-center">
-        <div class="cf-turnstile" data-sitekey="TU_TURNSTILE_SITE_KEY" data-theme="dark"></div>
+        <div id="turnstile-widget"></div>
+        <p id="turnstile-status" class="hidden text-xs text-amber-300 text-center"></p>
       </div>
 
-      <!-- Social Login -->
+      <!-- Acceso rapido con Firebase Authentication -->
       <div class="grid grid-cols-2 gap-2.5">
         <button type="button" onclick="socialLogin('Google')" class="glass-btn rounded-xl py-2.5 px-3 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer">Google</button>
-        <button type="button" onclick="socialLogin('Apple')" class="glass-btn rounded-xl py-2.5 px-3 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer">Apple</button>
         <button type="button" onclick="socialLogin('Microsoft')" class="glass-btn rounded-xl py-2.5 px-3 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer">Microsoft</button>
         <button type="button" onclick="socialLogin('Facebook')" class="glass-btn rounded-xl py-2.5 px-3 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer">Facebook</button>
+        <button type="button" onclick="socialLogin('Apple')" class="glass-btn rounded-xl py-2.5 px-3 text-xs font-semibold text-white flex items-center justify-center gap-2 cursor-pointer">Apple</button>
       </div>
 
-      <form id="login-form" onsubmit="handleCleanLogin(event)" class="space-y-3.5">
-        <div>
-          <label class="block text-xs text-slate-300 mb-1">Correo electrónico</label>
-          <input id="login-email" type="email" autocomplete="email" required placeholder="correo@ejemplo.com" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
+      <p id="auth-error" class="hidden text-xs text-rose-300 text-center" role="alert"></p>
+      <p id="auth-status" class="hidden text-xs text-cyan-200 text-center" role="status"></p>
+
+      <div class="cg-auth-tabs" role="tablist" aria-label="Acceso con correo" data-i18n-aria-label="auth_email_tab_label">
+        <button type="button" id="auth-tab-login" class="cg-auth-tab active" onclick="setAuthMode('login')" data-i18n="auth_login">Iniciar sesión</button>
+        <button type="button" id="auth-tab-register" class="cg-auth-tab" onclick="setAuthMode('register')" data-i18n="auth_register">Crear cuenta</button>
+      </div>
+
+      <form id="login-form" method="post" action="#" onsubmit="handleEmailAuth(event)" class="space-y-3.5">
+        <div id="register-name-wrap" class="hidden">
+          <label class="block text-xs text-slate-300 mb-1" data-i18n="auth_name">Nombre</label>
+          <input id="register-name" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Tu nombre" data-i18n-placeholder="auth_name_placeholder" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
         </div>
         <div>
-          <label class="block text-xs text-slate-300 mb-1">Contraseña</label>
-          <input id="login-password" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
+          <label class="block text-xs text-slate-300 mb-1" data-i18n="auth_email">Correo electrónico</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" required placeholder="correo@ejemplo.com" data-i18n-placeholder="auth_email_placeholder" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
         </div>
-        <button type="submit" class="w-full py-3 rounded-xl font-semibold text-sm text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 cursor-pointer">
-          Continuar
-        </button>
+        <div>
+          <label class="block text-xs text-slate-300 mb-1" data-i18n="auth_password">Contraseña</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required minlength="6" placeholder="••••••••" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+        <div id="register-confirm-wrap" class="hidden">
+          <label class="block text-xs text-slate-300 mb-1" data-i18n="auth_repeat_password">Repite la contraseña</label>
+          <input id="register-password-confirm" name="password-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+        <button type="submit" id="auth-submit" class="w-full py-3 rounded-xl font-semibold text-sm text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 cursor-pointer" data-i18n="auth_login">Iniciar sesión</button>
+        <button type="button" id="auth-reset" onclick="resetPassword()" class="w-full text-xs text-cyan-300 cursor-pointer" data-i18n="auth_forgot">¿Olvidaste tu contraseña?</button>
       </form>
+
+      <div class="cg-auth-divider"><span data-i18n="auth_or_phone">o con tu teléfono</span></div>
+
+      <form id="phone-form" method="post" action="#" onsubmit="startPhoneLogin(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs text-slate-300 mb-1" data-i18n="auth_phone">Número de teléfono con código de país</label>
+          <input id="login-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+48 600 100 200" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
+        </div>
+        <button type="submit" id="phone-send" class="w-full py-2.5 rounded-xl glass-btn text-sm font-semibold text-white cursor-pointer" data-i18n="auth_send_sms">Enviar código por SMS</button>
+        <div id="phone-code-wrap" class="hidden space-y-3.5">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1" data-i18n="auth_code">Código recibido</label>
+            <input id="login-phone-code" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="123456" class="w-full glass-input rounded-xl px-4 py-2.5 text-sm" />
+          </div>
+          <button type="button" onclick="verifyPhoneCode()" class="w-full py-3 rounded-xl font-semibold text-sm text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-400 cursor-pointer" data-i18n="auth_verify_enter">Verificar y entrar</button>
+        </div>
+        <div id="recaptcha-container"></div>
+      </form>
+
+      <label class="flex items-start gap-3 rounded-2xl border border-cyan-400/25 bg-cyan-500/10 px-4 py-3 cursor-pointer">
+        <input id="remember-login" type="checkbox" checked class="mt-0.5 rounded" />
+        <span>
+          <span class="block text-sm font-semibold text-white" data-i18n="remember_login">Guardar inicio de sesión en este navegador</span>
+          <span class="block text-xs text-slate-300 mt-0.5" data-i18n="remember_login_help">Si lo marcas, seguirás dentro al volver. El navegador también podrá ofrecer guardar tu correo y contraseña.</span>
+        </span>
+      </label>
     </div>
   </section>
 
   <!-- PANTALLA 2: DASHBOARD -->
   <div id="app-screen" class="view-transition hidden flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-5">
     <header class="glass-panel rounded-2xl p-4 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <button type="button" id="cg-sidebar-toggle" onclick="toggleSidebar()" aria-label="Abrir menú" aria-controls="cg-sidebar" aria-expanded="false">&#9776;</button>
       <div class="hero-fx-container is-animating flex items-center gap-3">
         <div class="hero-flare" aria-hidden="true"></div>
         <div class="hero-particles" aria-hidden="true"></div>
@@ -132,9 +255,9 @@
             <div class="flex items-center gap-2 flex-wrap">
               <span id="header-username" class="text-base font-bold text-white">Usuario</span>
               <select id="my-status-select" onchange="setMyStatus(this.value)" class="glass-input rounded-lg px-2 py-0.5 text-xs cursor-pointer">
-                <option value="online">En línea</option>
-                <option value="busy">Ocupado</option>
-                <option value="idle">Inactivo</option>
+                <option value="online" data-i18n="status_online">En línea</option>
+                <option value="busy" data-i18n="status_busy">Ocupado</option>
+                <option value="idle" data-i18n="status_idle">Inactivo</option>
               </select>
             </div>
             <p class="text-xs text-slate-400" id="header-provider">Sesión verificada</p>
@@ -144,11 +267,11 @@
 
       <div class="glass-panel-soft rounded-2xl px-4 py-2.5 flex items-center gap-3 border border-cyan-400/20">
         <div>
-          <div class="text-[11px] text-cyan-300 font-semibold">Hora local (12h AM/PM)</div>
+          <div class="text-[11px] text-cyan-300 font-semibold" data-i18n="local_time">Hora local (12h AM/PM)</div>
           <div id="live-country-clock" class="live-clock-digits text-lg font-bold text-white">12:00:00 AM</div>
         </div>
         <select id="timezone-selector" onchange="setManualTimezone(this.value)" class="glass-input rounded-xl px-2.5 py-1.5 text-xs cursor-pointer">
-          <option value="auto">Auto</option>
+          <option value="auto" data-i18n="auto">Auto</option>
           <option value="Europe/Warsaw">🇵🇱 Polonia</option>
           <option value="America/Bogota">🇨🇴 Colombia</option>
           <option value="Europe/Madrid">🇪🇸 España</option>
@@ -165,17 +288,35 @@
       </div>
     </header>
 
+    <div class="cg-layout">
+      <div id="cg-sidebar-overlay" onclick="closeSidebar()" aria-hidden="true"></div>
+      <aside id="cg-sidebar" aria-label="Navegación principal" data-i18n-aria-label="main_navigation">
+        <div class="cg-sidebar-title">ChrosnoGlass<span>Pro</span></div>
+        <nav class="cg-sidebar-nav">
+          <button type="button" onclick="switchTab('calendar')" data-tab="calendar" class="tab-btn glass-btn active-tab rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_calendar">Calendario &amp; Registro</button>
+          <button type="button" onclick="switchTab('chat')" data-tab="chat" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_chat">Chat en Línea</button>
+          <button type="button" onclick="switchTab('notes')" data-tab="notes" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_notes">Bloc de Notas</button>
+          <button type="button" onclick="switchTab('alarms')" data-tab="alarms" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_alarms">Alarmas &amp; App Móvil</button>
+          <button type="button" onclick="switchTab('feedback')" data-tab="feedback" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_feedback">Reseñas</button>
+          <button type="button" onclick="switchTab('profile')" data-tab="profile" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_profile">Perfil</button>
+          <button type="button" onclick="switchTab('report')" data-tab="report" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_report">Reporte Mensual</button>
+          <button type="button" id="admin-tab-btn" onclick="switchTab('admin')" data-tab="admin" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer hidden" data-i18n="tab_admin">Panel Administrador</button>
+        </nav>
+        <p class="cg-sidebar-note" data-i18n="tagline">Control de hora y nómina</p>
+      </aside>
+      <div class="cg-main">
+
     <!-- KPIs -->
     <section id="month-summary-export-area" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="glass-panel rounded-2xl p-4">
         <div class="text-slate-400 text-xs mb-1" data-i18n="kpi_hours">Horas Trabajadas (Mes)</div>
         <div id="kpi-total-hours" class="text-2xl font-bold text-white">0.00 h</div>
-        <p id="kpi-days-count" class="text-xs text-slate-400 mt-1">0 días registrados</p>
+        <p id="kpi-days-count" class="text-xs text-slate-400 mt-1">0 días computables</p>
       </div>
       <div class="glass-panel rounded-2xl p-4">
         <div class="text-slate-400 text-xs mb-1" data-i18n="kpi_total_pay">Pago Total del Mes</div>
         <div id="kpi-total-earnings" class="text-2xl font-bold text-emerald-300">0.00 zł</div>
-        <p class="text-xs text-slate-400 mt-1">Excluye días marcados como Día pago</p>
+        <p class="text-xs text-slate-400 mt-1" data-i18n="kpi_excludes_payday">Excluye días marcados como Día pago</p>
       </div>
       <div class="glass-panel rounded-2xl p-4">
         <div class="text-slate-400 text-xs mb-1" data-i18n="kpi_avg">Tarifa Promedio / Hora</div>
@@ -183,21 +324,13 @@
       </div>
       <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between gap-2">
         <div class="grid grid-cols-2 gap-1.5">
-          <button type="button" onclick="exportMonthAsPNG()" class="py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer">PNG</button>
-          <button type="button" onclick="exportMonthAsPDF()" class="py-2 rounded-xl bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer">PDF</button>
+          <button type="button" onclick="exportMonthAsPNG()" class="py-2 rounded-xl bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer" data-i18n="download_png">Descargar PNG</button>
+          <button type="button" onclick="exportMonthAsPDF()" class="py-2 rounded-xl bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer" data-i18n="print_pdf">Imprimir / PDF</button>
         </div>
-        <button type="button" onclick="exportMonthReport()" class="w-full py-1.5 rounded-xl glass-btn text-xs cursor-pointer" data-i18n="btn_download_month">CSV</button>
+        <button type="button" onclick="exportMonthReport()" class="w-full py-1.5 rounded-xl glass-btn text-xs cursor-pointer" data-i18n="btn_download_month">Descargar Mes (.CSV)</button>
       </div>
     </section>
 
-    <!-- Navegación -->
-    <nav class="flex flex-wrap gap-2">
-      <button type="button" onclick="switchTab('calendar')" data-tab="calendar" class="tab-btn glass-btn active-tab rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_calendar">Calendario &amp; Registro</button>
-      <button type="button" onclick="switchTab('chat')" data-tab="chat" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer">Chat en Línea</button>
-      <button type="button" onclick="switchTab('notes')" data-tab="notes" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_notes">Bloc de Notas</button>
-      <button type="button" onclick="switchTab('alarms')" data-tab="alarms" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_alarms">Alarmas &amp; App Móvil</button>
-      <button type="button" onclick="switchTab('feedback')" data-tab="feedback" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer">Reseñas</button>
-    </nav>
 
     <!-- Calendario -->
     <div id="view-calendar" class="view-transition grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -220,7 +353,7 @@
         <form onsubmit="saveDayEntry(event)" class="space-y-3">
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Entrada (12h)</label>
+              <label class="block text-xs text-slate-300 mb-1" data-i18n="calendar_entry">Entrada (12h)</label>
               <div class="flex gap-1.5">
                 <input id="entry-start-time" type="time" required oninput="calculateHoursFromRange()" class="w-full glass-input rounded-xl px-2.5 py-2 text-sm" />
                 <select id="entry-start-period" onchange="calculateHoursFromRange()" class="glass-input rounded-xl px-2 text-xs">
@@ -230,7 +363,7 @@
               </div>
             </div>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Salida (12h)</label>
+              <label class="block text-xs text-slate-300 mb-1" data-i18n="calendar_exit">Salida (12h)</label>
               <div class="flex gap-1.5">
                 <input id="entry-end-time" type="time" required oninput="calculateHoursFromRange()" class="w-full glass-input rounded-xl px-2.5 py-2 text-sm" />
                 <select id="entry-end-period" onchange="calculateHoursFromRange()" class="glass-input rounded-xl px-2 text-xs">
@@ -243,30 +376,30 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Horas</label>
+              <label class="block text-xs text-slate-300 mb-1" data-i18n="hours">Horas</label>
               <input id="entry-hours" type="number" step="0.01" readonly class="w-full glass-input rounded-xl px-3 py-2 text-sm opacity-80" />
             </div>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">Pago / Hora (<span class="active-curr-symbol">zł</span>)</label>
+              <label class="block text-xs text-slate-300 mb-1"><span data-i18n="pay_rate">Pago / Hora</span> (<span class="active-curr-symbol">zł</span>)</label>
               <input id="entry-rate" type="number" step="0.01" min="0" required oninput="updateLivePreview()" class="w-full glass-input rounded-xl px-3 py-2 text-sm" />
             </div>
           </div>
 
           <label class="flex items-center gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2 cursor-pointer">
             <input id="entry-payday" type="checkbox" onchange="updateLivePreview()" class="rounded" />
-            <span>Día pago (se guarda, pero se excluye del conteo total)</span>
+            <span data-i18n="payday_label">Día pago (se guarda, pero se excluye del conteo total)</span>
           </label>
 
-          <input id="entry-note" type="text" maxlength="120" placeholder="Actividad / Turno..." class="w-full glass-input rounded-xl px-3.5 py-2 text-sm" />
+          <input id="entry-note" type="text" maxlength="120" placeholder="Actividad / Turno..." data-i18n-placeholder="activity_placeholder" class="w-full glass-input rounded-xl px-3.5 py-2 text-sm" />
 
           <div class="glass-panel-soft rounded-2xl p-3 flex items-center justify-between">
-            <span class="text-xs text-slate-300">Valor estimado:</span>
+            <span class="text-xs text-slate-300" data-i18n="estimated_value">Valor estimado:</span>
             <span id="live-day-total" class="text-lg font-bold text-cyan-300">0.00 zł</span>
           </div>
 
           <div class="flex gap-2">
-            <button type="submit" class="flex-1 py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-gradient-to-r from-cyan-400 to-violet-400 cursor-pointer">Guardar Día</button>
-            <button type="button" onclick="deleteDayEntry()" class="glass-btn px-4 py-2.5 rounded-xl text-rose-300 cursor-pointer">Borrar</button>
+            <button type="submit" class="flex-1 py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-gradient-to-r from-cyan-400 to-violet-400 cursor-pointer" data-i18n="save_day">Guardar Día</button>
+            <button type="button" onclick="deleteDayEntry()" class="glass-btn px-4 py-2.5 rounded-xl text-rose-300 cursor-pointer" data-i18n="delete">Borrar</button>
           </div>
         </form>
       </div>
@@ -275,16 +408,16 @@
     <!-- Chat en Línea -->
     <section id="view-chat" class="view-transition hidden glass-panel rounded-3xl p-4 grid-cols-1 md:grid-cols-3 gap-4 h-[500px]">
       <aside class="flex flex-col gap-3 border-b md:border-b-0 md:border-r border-white/10 pb-3 md:pb-0 md:pr-3">
-        <input id="chat-user-search" type="search" oninput="searchChatUsers(this.value)" placeholder="Buscar usuario..." class="w-full glass-input rounded-xl px-3 py-2 text-sm" />
-        <button type="button" onclick="selectChatRoom('public', '🌐 Chat Público')" class="glass-btn text-left px-3 py-2 rounded-xl text-sm font-medium cursor-pointer">🌐 Chat Público</button>
+        <input id="chat-user-search" type="search" oninput="searchChatUsers(this.value)" placeholder="Buscar usuario..." data-i18n-placeholder="search_user" class="w-full glass-input rounded-xl px-3 py-2 text-sm" />
+        <button type="button" onclick="selectChatRoom('public')" class="glass-btn text-left px-3 py-2 rounded-xl text-sm font-medium cursor-pointer" data-i18n="chat_public">🌐 Chat Público</button>
         <div id="chat-user-results" class="flex-1 overflow-y-auto space-y-1.5"></div>
       </aside>
       <div class="md:col-span-2 flex flex-col h-full min-h-0">
         <header id="chat-room-header" class="pb-2 mb-2 border-b border-white/10 font-semibold text-sm text-cyan-200">🌐 Chat Público</header>
         <div id="chat-messages" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
         <form onsubmit="sendChatMessage(event)" class="mt-3 flex gap-2">
-          <input id="chat-input" type="text" placeholder="Escribe un mensaje..." class="flex-1 glass-input rounded-xl px-3 py-2 text-sm" />
-          <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-semibold text-sm cursor-pointer">Enviar</button>
+          <input id="chat-input" type="text" placeholder="Escribe un mensaje..." data-i18n-placeholder="write_message" class="flex-1 glass-input rounded-xl px-3 py-2 text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 font-semibold text-sm cursor-pointer" data-i18n="send">Enviar</button>
         </form>
       </div>
     </section>
@@ -293,9 +426,9 @@
     <div id="view-notes" class="view-transition hidden grid-cols-1 lg:grid-cols-12 gap-5">
       <div class="lg:col-span-5 glass-panel rounded-3xl p-5">
         <form onsubmit="saveNote(event)" class="space-y-3">
-          <input id="note-title" type="text" required placeholder="Título..." class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" />
-          <textarea id="note-content" rows="5" required placeholder="Escribe aquí..." class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm resize-none"></textarea>
-          <button type="submit" class="w-full py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-cyan-400 cursor-pointer">Guardar Nota</button>
+          <input id="note-title" type="text" required placeholder="Título..." data-i18n-placeholder="note_title_placeholder" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" />
+          <textarea id="note-content" rows="5" required placeholder="Escribe aquí..." data-i18n-placeholder="note_content_placeholder" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm resize-none"></textarea>
+          <button type="submit" class="w-full py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-cyan-400 cursor-pointer" data-i18n="save_note">Guardar Nota</button>
         </form>
       </div>
       <div id="notes-list" class="lg:col-span-7 glass-panel rounded-3xl p-5 space-y-3"></div>
@@ -304,52 +437,206 @@
     <div id="view-alarms" class="view-transition hidden glass-panel rounded-3xl p-5 space-y-4">
       <form onsubmit="addAlarm(event)" class="flex flex-wrap gap-2.5">
         <input id="alarm-time" type="time" required class="glass-input rounded-xl px-3.5 py-2.5 text-sm" />
-        <input id="alarm-label" type="text" placeholder="Etiqueta" class="flex-1 glass-input rounded-xl px-3.5 py-2.5 text-sm" />
-        <button type="submit" class="px-4 py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-amber-400 cursor-pointer">Añadir</button>
+        <input id="alarm-label" type="text" placeholder="Etiqueta" data-i18n-placeholder="alarm_label_placeholder" class="flex-1 glass-input rounded-xl px-3.5 py-2.5 text-sm" />
+        <button type="submit" class="px-4 py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-amber-400 cursor-pointer" data-i18n="add_alarm">Añadir</button>
       </form>
       <div id="alarms-list" class="space-y-2"></div>
+      <div class="glass-panel-soft rounded-2xl p-4 space-y-2">
+        <button type="button" onclick="detectGPS()" class="glass-btn px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer" data-i18n="gps_detect">Detectar GPS</button>
+        <p id="gps-status" class="text-xs text-slate-300" role="status"></p>
+        <p class="text-xs text-slate-400" data-i18n="gps_privacy">La ubicación solo se consulta al pulsar el botón y no se guarda ni se envía.</p>
+      </div>
     </div>
 
     <div id="view-feedback" class="view-transition hidden grid-cols-1 lg:grid-cols-12 gap-5">
       <form onsubmit="submitFeedback(event)" class="lg:col-span-5 glass-panel rounded-3xl p-5 space-y-3">
-        <textarea id="feedback-text" rows="4" required placeholder="Tu reseña..." class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm resize-none"></textarea>
-        <button type="submit" class="w-full py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-emerald-400 cursor-pointer">Enviar</button>
+        <textarea id="feedback-text" rows="4" required placeholder="Tu reseña..." data-i18n-placeholder="feedback_placeholder" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm resize-none"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-emerald-400 cursor-pointer" data-i18n="send_review">Enviar</button>
       </form>
       <div id="feedback-list" class="lg:col-span-7 glass-panel rounded-3xl p-5 space-y-3"></div>
     </div>
-  </div>
 
-  <!-- Modal Descargas -->
-  <div id="download-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="glass-panel rounded-3xl max-w-md w-full p-6 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold text-white">Descargar ChronoGlass Pro</h3>
-        <button type="button" onclick="closeDownloadCenter()" class="glass-btn px-2.5 py-1 rounded-xl text-slate-300 cursor-pointer">&times;</button>
+    <!-- Perfil protegido -->
+    <section id="view-profile" class="view-transition hidden glass-panel rounded-3xl p-5 space-y-5">
+      <div>
+        <h2 class="text-lg font-bold text-white" data-i18n="profile_title">Perfil</h2>
+        <p class="text-xs text-slate-400 mt-1" data-i18n="profile_subtitle">Tu foto es tuya; tus datos protegidos solo los cambia el administrador.</p>
       </div>
-      <div class="space-y-2">
-        <p class="text-xs uppercase text-cyan-300 font-semibold">Móvil</p>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="triggerInstall()" class="glass-btn py-2.5 rounded-xl text-xs font-semibold cursor-pointer">Android (TWA/PWA)</button>
-          <button type="button" onclick="showToast('En Safari: Compartir → Añadir a pantalla de inicio')" class="glass-btn py-2.5 rounded-xl text-xs font-semibold cursor-pointer">Apple / iOS</button>
+      <div class="flex flex-col sm:flex-row gap-5">
+        <div class="space-y-3">
+          <img id="profile-photo" src="./icon-192.png" alt="" class="w-32 h-32 rounded-3xl object-cover border border-white/15 bg-slate-900" />
+          <label class="block text-center px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 text-sm font-semibold cursor-pointer">
+            <span data-i18n="change_photo">Cambiar foto PNG</span>
+            <input id="profile-photo-input" type="file" accept="image/png,.png" class="hidden" onchange="uploadProfilePhoto(event)" />
+          </label>
+          <button type="button" onclick="removeProfilePhoto()" class="w-full glass-btn px-4 py-2.5 rounded-xl text-sm text-rose-300 cursor-pointer" data-i18n="remove_photo">Quitar foto</button>
+          <p class="text-xs text-slate-400 max-w-xs" data-i18n="photo_help">Solo PNG, máximo 2 MiB. Puedes cambiarla cuando quieras.</p>
+        </div>
+        <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div><label class="block text-xs text-slate-300 mb-1"><span data-i18n="first_name">Nombre</span> · <span data-i18n="locked">Bloqueado</span></label><input id="profile-first-name" type="text" readonly disabled class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm opacity-80" /></div>
+          <div><label class="block text-xs text-slate-300 mb-1"><span data-i18n="surnames">Apellidos</span> · <span data-i18n="locked">Bloqueado</span></label><input id="profile-surnames" type="text" readonly disabled class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm opacity-80" /></div>
+          <div><label class="block text-xs text-slate-300 mb-1"><span data-i18n="phone_optional">Teléfono (opcional)</span> · <span data-i18n="locked">Bloqueado</span></label><input id="profile-phone" type="tel" readonly disabled class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm opacity-80" /></div>
+          <div><label class="block text-xs text-slate-300 mb-1"><span data-i18n="registration_country">País de registro</span> · <span data-i18n="locked">Bloqueado</span></label><input id="profile-country" type="text" readonly disabled class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm opacity-80" /></div>
+          <p id="profile-status" class="sm:col-span-2 text-xs text-cyan-200" role="status"></p>
         </div>
       </div>
-      <div class="space-y-2">
-        <p class="text-xs uppercase text-violet-300 font-semibold">Escritorio</p>
-        <div class="grid grid-cols-3 gap-2">
-          <button type="button" onclick="triggerInstall()" class="glass-btn py-2 rounded-xl text-xs cursor-pointer">Windows</button>
-          <button type="button" onclick="triggerInstall()" class="glass-btn py-2 rounded-xl text-xs cursor-pointer">macOS</button>
-          <button type="button" onclick="triggerInstall()" class="glass-btn py-2 rounded-xl text-xs cursor-pointer">Linux</button>
-        </div>
+    </section>
+
+    <!-- Reporte mensual / empleador -->
+    <section id="view-report" class="view-transition hidden glass-panel rounded-3xl p-5 space-y-4">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="exportMonthAsPDF()" class="px-4 py-2.5 rounded-xl bg-emerald-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="print_pdf">Imprimir / PDF</button>
+        <button type="button" onclick="exportMonthAsPNG()" class="px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="download_png">Descargar PNG</button>
+        <button type="button" onclick="exportMonthReport()" class="glass-btn px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer" data-i18n="download_csv">Descargar CSV</button>
+      </div>
+      <article id="employer-report" class="cg-report"></article>
+    </section>
+
+    <!-- Panel administrador -->
+    <section id="view-admin" class="view-transition hidden glass-panel rounded-3xl p-5 space-y-4">
+      <div>
+        <h2 class="text-lg font-bold text-white" data-i18n="tab_admin">Panel Administrador</h2>
+        <p class="text-xs text-slate-400 mt-1" data-i18n="admin_subtitle">Solo visible para administradores. Aquí se completan los datos protegidos.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="loadAdminUsers()" class="px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="load_users">Cargar usuarios</button>
+      </div>
+      <div id="admin-users" class="space-y-2"></div>
+      <form onsubmit="saveAdminProfile(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="sm:col-span-2"><label class="block text-xs text-slate-300 mb-1" data-i18n="user_id">UID del usuario</label><input id="admin-uid" required class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
+        <div><label class="block text-xs text-slate-300 mb-1" data-i18n="first_name">Nombre</label><input id="admin-first-name" required maxlength="80" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
+        <div><label class="block text-xs text-slate-300 mb-1" data-i18n="surnames">Apellidos</label><input id="admin-surnames" required maxlength="120" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
+        <div><label class="block text-xs text-slate-300 mb-1" data-i18n="phone_optional">Teléfono (opcional)</label><input id="admin-phone" type="tel" placeholder="+48 600 100 200" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
+        <div><label class="block text-xs text-slate-300 mb-1" data-i18n="registration_country">País de registro</label><input id="admin-country" required maxlength="2" placeholder="PL" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm uppercase" /></div>
+        <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="save_profile">Guardar perfil protegido</button>
+        <p id="admin-status" class="sm:col-span-2 text-xs text-cyan-200" role="status"></p>
+      </form>
+    </section>
       </div>
     </div>
   </div>
 
-  <script src="./translations.js"></script>
-  <script src="./app.js"></script>
+  <!-- Modal Descargas / instalación directa multiplataforma -->
+  <div id="download-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="download-title">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="download-title" class="text-lg font-bold text-white" data-i18n="download_title">Descargar ChrosnoGlassPro</h3>
+        <button type="button" onclick="closeDownloadCenter()" class="glass-btn px-2.5 py-1 rounded-xl text-slate-300 cursor-pointer" data-i18n-aria-label="close" aria-label="Cerrar">&times;</button>
+      </div>
+      <p id="download-detected" class="text-xs text-cyan-200"></p>
+      <button type="button" id="download-primary" onclick="triggerInstall()" class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-400 text-slate-950 font-bold text-sm cursor-pointer" data-i18n="install_now">Instalar ahora</button>
+      <p id="download-instructions" class="text-sm text-slate-200 leading-relaxed"></p>
+      <div class="space-y-2">
+        <p class="text-xs uppercase text-cyan-300 font-semibold" data-i18n="mobile">Móvil</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="triggerInstall('android')" class="glass-btn py-2.5 rounded-xl text-xs font-semibold cursor-pointer">Android</button>
+          <button type="button" onclick="triggerInstall('ios')" class="glass-btn py-2.5 rounded-xl text-xs font-semibold cursor-pointer">Apple / iOS</button>
+        </div>
+      </div>
+      <div class="space-y-2">
+        <p class="text-xs uppercase text-violet-300 font-semibold" data-i18n="desktop">Escritorio</p>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="triggerInstall('windows')" class="glass-btn py-2 rounded-xl text-xs cursor-pointer">Windows</button>
+          <button type="button" onclick="triggerInstall('macos')" class="glass-btn py-2 rounded-xl text-xs cursor-pointer">macOS</button>
+          <button type="button" onclick="triggerInstall('linux')" class="glass-btn py-2 rounded-xl text-xs cursor-pointer">Linux</button>
+        </div>
+      </div>
+      <p class="text-xs text-slate-400" data-i18n="direct_note">Es la misma app web segura para todos: no necesitas archivos APK, IPA, EXE ni DMG distintos.</p>
+    </div>
+  </div>
+
+  <!-- Consentimiento Analytics -->
+  <div id="analytics-consent" class="hidden fixed bottom-4 left-4 right-4 sm:right-auto z-50 glass-panel rounded-2xl p-4 max-w-md space-y-3">
+    <div>
+      <h3 class="font-bold text-white text-sm" data-i18n="analytics_title">Analítica opcional</h3>
+      <p class="text-xs text-slate-300 mt-1" data-i18n="analytics_text">¿Permitir Firebase Analytics para mejorar ChrosnoGlassPro? Puedes rechazarlo y usar la app igual.</p>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" onclick="setAnalyticsConsent(true)" class="flex-1 py-2 rounded-xl bg-cyan-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="accept">Aceptar</button>
+      <button type="button" onclick="setAnalyticsConsent(false)" class="flex-1 glass-btn py-2 rounded-xl text-sm cursor-pointer" data-i18n="reject">Rechazar</button>
+    </div>
+  </div>
+
+  <div id="intro-logo" role="presentation" aria-hidden="true">
+    <div class="intro-centro">
+      <div class="intro-emblema">
+        <svg viewBox="0 0 220 220" aria-hidden="true">
+          <path class="pieza pieza-1" d="M110 22 A88 88 0 0 1 186 66"></path>
+          <path class="pieza pieza-2" d="M198 110 A88 88 0 0 1 154 186"></path>
+          <path class="pieza pieza-3" d="M110 198 A88 88 0 0 1 34 154"></path>
+          <path class="pieza pieza-1" d="M22 110 A88 88 0 0 1 66 34"></path>
+          <path class="agujas" d="M110 110 L110 62 M110 110 L146 132"></path>
+          <circle class="centro" cx="110" cy="110" r="10"></circle>
+        </svg>
+      </div>
+      <div class="intro-nombre">Chrosno<span class="glass">Glass</span>Pro</div>
+      <div class="intro-frase" data-i18n="tagline">Control de hora y nómina</div>
+    </div>
+  </div>
+  <script>
+  (() => {
+    const introInicial = document.getElementById('intro-logo');
+    if (!introInicial) return;
+    const plantilla = introInicial.outerHTML;
+    let temporizador = 0;
+
+    const activar = (intro) => {
+      const cerrar = () => {
+        clearTimeout(temporizador);
+        intro.remove();
+      };
+      intro.addEventListener('click', cerrar);
+      temporizador = setTimeout(cerrar, 4550);
+    };
+
+    const mostrarIntro = () => {
+      if (document.getElementById('intro-logo')) return;
+      const plantillaActual = plantilla.replace(
+        /(<div class="intro-frase" data-i18n="tagline">)[^<]*(<\/div>)/,
+        `$1${window.t ? window.t('tagline') : 'Control de hora y nómina'}$2`
+      );
+      const contenedor = document.createElement('div');
+      contenedor.innerHTML = plantillaActual;
+      const intro = contenedor.firstElementChild;
+      if (!intro) return;
+      document.body.appendChild(intro);
+      activar(intro);
+    };
+
+    // Web: cada apertura o recarga muestra la presentación.
+    activar(introInicial);
+
+    // Navegación atrás/adelante restaurada desde caché (bfcache):
+    // también cuenta como un nuevo ingreso.
+    window.addEventListener('pageshow', (evento) => {
+      if (evento.persisted) mostrarIntro();
+    });
+
+    // App instalada/TWA: si vuelve desde segundo plano tras unos
+    // segundos, se repite como al abrir la app. En una pestaña web
+    // normal no se repite solo por cambiar de pestaña.
+    let ocultoDesde = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        ocultoDesde = Date.now();
+        return;
+      }
+      const esApp =
+        matchMedia('(display-mode: standalone)').matches ||
+        matchMedia('(display-mode: fullscreen)').matches ||
+        navigator.standalone === true;
+      if (esApp && ocultoDesde && Date.now() - ocultoDesde >= 3000) {
+        mostrarIntro();
+      }
+      ocultoDesde = 0;
+    });
+  })();
+  </script>
+  <script type="module" src="./app.js"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./service-worker.js").catch((err) => console.error("SW registration failed:", err));
+        navigator.serviceWorker.register("./service-worker.js").catch(() => {});
       });
     }
   </script>
