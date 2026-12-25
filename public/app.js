@@ -1,3 +1,17 @@
+import { initializeApp } from 'firebase/app';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDtMrØEVSfB9mTSwByNOVBs16jZNQmbLCw",
+  authDomain: "chronoglasspro.firebaseapp.com",
+  projectId: "chronoglasspro",
+  storageBucket: "chronoglasspro.appspot.com",
+  messagingSenderId: "927073895590",
+  appId: "1:927073895590:web:e198a2fcdd917052672067",
+  measurementId: "G-EBVJLJRNXF"
+};
+
+initializeApp(firebaseConfig);
+
 const STATUS_META = {
   online: { label: "En línea", dot: "bg-emerald-400" },
   busy:   { label: "Ocupado",  dot: "bg-rose-500" },

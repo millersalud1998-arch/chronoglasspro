@@ -1,3 +1,17 @@
+import { initializeApp } from 'firebase/app';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDtMrØEVSfB9mTSwByNOVBs16jZNQmbLCw",
+  authDomain: "chronoglasspro.firebaseapp.com",
+  projectId: "chronoglasspro",
+  storageBucket: "chronoglasspro.appspot.com",
+  messagingSenderId: "927073895590",
+  appId: "1:927073895590:web:e198a2fcdd917052672067",
+  measurementId: "G-EBVJLJRNXF"
+};
+
+initializeApp(firebaseConfig);
+
 const STATUS_META = {
   online: { label: "En línea", dot: "bg-emerald-400" },
   busy:   { label: "Ocupado",  dot: "bg-rose-500" },
@@ -32,16 +46,6 @@ window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   state.deferredPrompt = e;
 });
-
-function replayHeroIntro(selector = ".hero-fx-container", activeClass = "is-animating") {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  document.querySelectorAll(selector).forEach((el) => {
-    el.classList.remove(activeClass);
-    void el.offsetWidth;
-    el.classList.add(activeClass);
-  });
-}
 
 function triggerInstall() {
   if (state.deferredPrompt) {
@@ -78,14 +82,12 @@ function enterDashboard(username, provider) {
   renderAlarms();
   renderFeedback();
   renderChatMessages();
-  replayHeroIntro();
   if (window.lucide?.createIcons) window.lucide.createIcons();
 }
 
 function logout() {
   document.getElementById("app-screen")?.classList.add("hidden");
   document.getElementById("auth-screen")?.classList.remove("hidden");
-  replayHeroIntro();
 }
 
 function setMyStatus(status) {
@@ -108,7 +110,6 @@ function switchTab(tab) {
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.classList.toggle("active-tab", btn.dataset.tab === tab);
   });
-  replayHeroIntro();
 }
 
 function setCurrency(curr) {
@@ -370,7 +371,5 @@ setInterval(updateClock, 1000);
 document.addEventListener("DOMContentLoaded", () => {
   updateClock();
   searchChatUsers("");
-  const savedLang = localStorage.getItem("chronoglass_lang") || "es";
-  if (typeof changeLanguage === "function") changeLanguage(savedLang);
   if (window.lucide?.createIcons) window.lucide.createIcons();
 });
