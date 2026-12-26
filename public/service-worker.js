@@ -1,4 +1,4 @@
-const CACHE_NAME = "chrosnoglasspro-v15";
+const CACHE_NAME = "chrosnoglasspro-v16";
 const CORE_ASSETS = [
   "./",
   "./index.html",

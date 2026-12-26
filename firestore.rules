@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// ChrosnoGlassPro — Firestore v9
+// ChrosnoGlassPro — Firestore v10 sin Firebase Storage
 // Perfil protegido: users/{uid}; solo administrador/backend cambia
 // nombre, apellidos, telefono, paisRegistro, role, companyId y teamIds.
 // Datos personales en subcolecciones del dueño. Equipos con miembros e
@@ -28,10 +28,35 @@ service cloud.firestore {
         (data.telefono is string && data.telefono.matches('^\\+[1-9][0-9]{7,14}$'));
     }
     function validPhotoFields(data, userId) {
-      return (!('fotoPath' in data) || data.fotoPath == 'users/' + userId + '/avatar.png')
+      // fotoURL HTTPS se conserva solo como compatibilidad. La foto nueva
+      // vive en users/{uid}/private/avatar y no se expone al listar perfiles.
+      return (!('fotoPath' in data) || data.fotoPath == null ||
+          data.fotoPath == 'users/' + userId + '/private/avatar' ||
+          data.fotoPath == 'users/' + userId + '/avatar.png')
         && (!('fotoURL' in data) || data.fotoURL == null ||
           (data.fotoURL is string && data.fotoURL.size() <= 2048 &&
            data.fotoURL.matches('^https://.*')));
+    }
+    function validAvatar(data) {
+      return data.keys().hasOnly([
+          'dataUrl','mimeType','width','height','byteSize',
+          'updatedAtMs','serverUpdatedAt'
+        ])
+        && data.keys().hasAll([
+          'dataUrl','mimeType','width','height','byteSize','updatedAtMs'
+        ])
+        && data.dataUrl is string
+        && data.dataUrl.size() > 22
+        && data.dataUrl.size() <= 750000
+        && data.dataUrl.matches('^data:image/png;base64,[A-Za-z0-9+/]+={0,2}$')
+        && data.mimeType == 'image/png'
+        && data.width is int && data.width >= 1 && data.width <= 512
+        && data.height is int && data.height >= 1 && data.height <= 512
+        && data.width == data.height
+        && data.byteSize is int && data.byteSize >= 1 && data.byteSize <= 562500
+        && data.updatedAtMs is int
+        && data.updatedAtMs >= 0 && data.updatedAtMs <= 9999999999999
+        && (!('serverUpdatedAt' in data) || data.serverUpdatedAt is timestamp);
     }
     function validTimestamps(data) {
       return (!('creadoEn' in data) || data.creadoEn is timestamp)
@@ -61,8 +86,7 @@ service cloud.firestore {
     }
     function validPhotoOnlyCreate(data, userId) {
       return data.keys().hasOnly(['fotoURL','fotoPath','creadoEn','actualizadoEn'])
-        && data.keys().hasAll(['fotoPath','creadoEn','actualizadoEn'])
-        && data.fotoPath == 'users/' + userId + '/avatar.png'
+        && data.keys().hasAll(['creadoEn','actualizadoEn'])
         && validPhotoFields(data, userId)
         && data.creadoEn == request.time
         && data.actualizadoEn == request.time;
@@ -70,7 +94,6 @@ service cloud.firestore {
     function validPhotoOnlyUpdate(userId) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly(['fotoURL','fotoPath','actualizadoEn'])
-        && request.resource.data.fotoPath == 'users/' + userId + '/avatar.png'
         && validPhotoFields(request.resource.data, userId)
         && request.resource.data.actualizadoEn == request.time;
     }
@@ -177,9 +200,12 @@ service cloud.firestore {
     }
     function validBackup(data, userId) {
       return validOwnerMeta(data, userId)
-        && data.keys().hasOnly(['id','path','version','createdAtMs','updatedAtMs','deleted','deletedAtMs','ownerUid','serverUpdatedAt'])
-        && data.path is string
-        && data.path.matches('^users/' + userId + '/backups/.*');
+        && data.keys().hasOnly(['id','payload','byteSize','version','createdAtMs','updatedAtMs','deleted','deletedAtMs','ownerUid','serverUpdatedAt'])
+        && data.payload is string
+        && data.payload.size() >= 2
+        && data.payload.size() <= 700000
+        && validNumber(data, 'byteSize', 1, 1000000)
+        && validOptionalText(data, 'version', 30);
     }
     function validSupport(data, userId) {
       return validOwnerMeta(data, userId)
@@ -212,6 +238,13 @@ service cloud.firestore {
         || (isOwner(userId) && validPhotoOnlyUpdate(userId));
       allow delete: if isAdmin() || isOwner(userId);
 
+      match /private/{docId} {
+        allow get: if docId == 'avatar' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create, update: if docId == 'avatar' &&
+          (isOwner(userId) || isAdmin()) && validAvatar(request.resource.data);
+        allow delete: if docId == 'avatar' && (isOwner(userId) || isAdmin());
+      }
       match /preferences/{docId} {
         allow read: if isOwner(userId);
         allow create, update: if isOwner(userId) && docId == 'settings' && validPreferences(request.resource.data, userId);

@@ -49,7 +49,6 @@
       "firebase/app": "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js",
       "firebase/auth": "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js",
       "firebase/firestore": "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js",
-      "firebase/storage": "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js",
       "firebase/analytics": "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js",
       "firebase/messaging": "https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js",
       "firebase/functions": "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js"
@@ -516,7 +515,7 @@
             <input id="profile-photo-input" type="file" accept="image/png,.png" class="hidden" onchange="uploadProfilePhoto(event)" />
           </label>
           <button type="button" onclick="removeProfilePhoto()" class="w-full glass-btn px-4 py-2.5 rounded-xl text-sm text-rose-300 cursor-pointer" data-i18n="remove_photo">Quitar foto</button>
-          <p class="text-xs text-slate-400 max-w-xs" data-i18n="photo_help">Solo PNG, máximo 2 MiB. Puedes cambiarla cuando quieras.</p>
+          <p class="text-xs text-slate-400 max-w-xs" data-i18n="photo_help">Solo PNG, máximo 12 MiB. Se recorta y comprime automáticamente.</p>
         </div>
         <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div><label class="block text-xs text-slate-300 mb-1"><span data-i18n="first_name">Nombre</span> · <span data-i18n="locked">Bloqueado</span></label><input id="profile-first-name" type="text" readonly disabled class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm opacity-80" /></div>
@@ -626,7 +625,7 @@
 
         <section class="cg-settings-card">
           <h3 data-i18n="section_app">Aplicación</h3>
-          <p class="cg-muted"><span data-i18n="app_version">Versión</span>: <strong id="app-version">9.0.0</strong></p>
+          <p class="cg-muted"><span data-i18n="app_version">Versión</span>: <strong id="app-version">10.0.0</strong></p>
           <p class="cg-muted" data-i18n="logo_pending">Logo provisional: sustitúyelo por el definitivo cuando esté listo.</p>
           <div class="cg-actions">
             <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="openDownloadCenter()" data-i18n="install_app">Descargar App</button>

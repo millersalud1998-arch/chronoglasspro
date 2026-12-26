@@ -20,9 +20,6 @@ import {
 import {
   calculateEntryPay, grossHoursFromRange, holidayForDate, isWeekendDate
 } from './payroll.js';
-import {
-  getStorage, ref, uploadBytes, getDownloadURL, deleteObject
-} from 'firebase/storage';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDtMr0EvSFB9mTswByNOVbs16jZNQmbLCw",
@@ -37,7 +34,6 @@ const firebaseConfig = {
 let firebaseApp = null;
 let auth = null;
 let db = null;
-let storage = null;
 let analyticsStarted = false;
 try {
   firebaseApp = initializeApp(firebaseConfig);
@@ -51,7 +47,6 @@ try {
   } catch (_) {
     db = getFirestore(firebaseApp);
   }
-  storage = getStorage(firebaseApp);
   auth.languageCode = window.currentLanguage ? window.currentLanguage() : "es";
 } catch (err) {
   console.warn("Firebase no se pudo inicializar:", err?.message || err);
@@ -190,6 +185,7 @@ const state = {
   activeChatTitle: "",
   currentUser: null,
   profile: null,
+  avatar: null,
   isAdmin: false,
   authDisplayName: "",
   authProviderId: "",
@@ -1397,7 +1393,7 @@ function renderProfile() {
   setValue("profile-country", profile.paisRegistro ? countryName(profile.paisRegistro) : "");
   const photo = document.getElementById("profile-photo");
   if (photo) {
-    photo.src = profile.fotoURL || state.currentUser?.photoURL || "./icon-192.png";
+    photo.src = state.avatar?.dataUrl || profile.fotoURL || state.currentUser?.photoURL || "./icon-192.png";
     photo.alt = t("profile_photo");
   }
   if (profile.role) state.role = profile.role;
@@ -1409,52 +1405,152 @@ function renderProfile() {
   }
 }
 
+const AVATAR_MAX_ORIGINAL_BYTES = 12 * 1024 * 1024;
+const AVATAR_MAX_DATA_URL_CHARS = 750000;
+const AVATAR_MAX_DIMENSION = 512;
+const BACKUP_MAX_PAYLOAD_CHARS = 700000;
+
+function avatarRef(uid = state.currentUser?.uid) {
+  return doc(db, "users", uid, "private", "avatar");
+}
+function validAvatarData(value) {
+  return !!value && typeof value.dataUrl === "string" &&
+    value.dataUrl.startsWith("data:image/png;base64,") &&
+    value.dataUrl.length <= AVATAR_MAX_DATA_URL_CHARS &&
+    Number(value.width) >= 1 && Number(value.width) <= AVATAR_MAX_DIMENSION &&
+    Number(value.height) >= 1 && Number(value.height) <= AVATAR_MAX_DIMENSION &&
+    Number(value.width) === Number(value.height);
+}
 async function loadProfile() {
   if (!db || !state.currentUser) return;
-  const snap = await getDoc(doc(db, "users", state.currentUser.uid));
+  const uid = state.currentUser.uid;
+  const [snap, avatarSnap] = await Promise.all([
+    getDoc(doc(db, "users", uid)),
+    getDoc(avatarRef(uid)).catch(() => null)
+  ]);
   state.profile = snap.exists() ? snap.data() : null;
+  const avatar = avatarSnap?.exists() ? avatarSnap.data() : null;
+  state.avatar = validAvatarData(avatar) ? avatar : null;
   renderProfile();
   renderEmployerReportSheet();
 }
 
-async function isRealPNG(file) {
-  const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+async function readPNGHeader(file) {
+  const bytes = new Uint8Array(await file.slice(0, 33).arrayBuffer());
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  return signature.every((value, index) => bytes[index] === value);
+  if (bytes.length < 33 || !signature.every((value, index) => bytes[index] === value)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ihdrLength = view.getUint32(8);
+  const ihdrType = String.fromCharCode(...bytes.slice(12, 16));
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  if (ihdrLength !== 13 || ihdrType !== "IHDR" || !width || !height ||
+      width > 12000 || height > 12000 || width * height > 80000000) return null;
+  return { width, height };
+}
+
+async function decodePNG(file) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file); } catch (_) { /* fallback below */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function drawAvatarPNG(image, size, colorLevels = 256) {
+  const sourceWidth = image.naturalWidth || image.width;
+  const sourceHeight = image.naturalHeight || image.height;
+  const side = Math.min(sourceWidth, sourceHeight);
+  const sx = Math.floor((sourceWidth - side) / 2);
+  const sy = Math.floor((sourceHeight - side) / 2);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d", { alpha: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.clearRect(0, 0, size, size);
+  ctx.drawImage(image, sx, sy, side, side, 0, 0, size, size);
+  if (colorLevels < 256) {
+    const pixels = ctx.getImageData(0, 0, size, size);
+    const step = 255 / (colorLevels - 1);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        pixels.data[i + channel] = Math.round(Math.round(pixels.data[i + channel] / step) * step);
+      }
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+  return canvas.toDataURL("image/png");
+}
+
+async function compressProfilePNG(file) {
+  const image = await decodePNG(file);
+  try {
+    for (const size of [512, 448, 384, 320, 256, 224, 192, 160, 128, 96]) {
+      for (const levels of [256, 128, 64, 32]) {
+        const dataUrl = drawAvatarPNG(image, size, levels);
+        if (dataUrl.length <= AVATAR_MAX_DATA_URL_CHARS) {
+          const base64 = dataUrl.slice("data:image/png;base64,".length);
+          const byteSize = Math.floor(base64.length * 3 / 4) -
+            (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+          return { dataUrl, width: size, height: size, byteSize };
+        }
+        if (size > 256 && levels === 256) break; // primero bajar tamaño; cuantizar solo si hace falta
+      }
+    }
+  } finally {
+    image.close?.();
+  }
+  throw new Error(t("photo_too_large"));
+}
+
+async function saveAvatarData(avatar) {
+  if (!db || !state.currentUser || !validAvatarData(avatar)) throw new Error(t("invalid_png"));
+  const uid = state.currentUser.uid;
+  const data = {
+    dataUrl: avatar.dataUrl,
+    mimeType: "image/png",
+    width: Number(avatar.width),
+    height: Number(avatar.height),
+    byteSize: Number(avatar.byteSize) || Math.floor(avatar.dataUrl.length * 3 / 4),
+    updatedAtMs: Date.now(),
+    serverUpdatedAt: serverTimestamp()
+  };
+  await setDoc(avatarRef(uid), data);
+  const fotoPath = `users/${uid}/private/avatar`;
+  const profileRef = doc(db, "users", uid);
+  if (state.profile) {
+    await updateDoc(profileRef, { fotoURL: null, fotoPath, actualizadoEn: serverTimestamp() });
+  } else {
+    await setDoc(profileRef, {
+      fotoURL: null, fotoPath,
+      creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp()
+    });
+  }
+  state.avatar = data;
+  state.profile = { ...(state.profile || {}), fotoURL: null, fotoPath };
 }
 
 async function uploadProfilePhoto(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
-  if (!file || !state.currentUser || !db || !storage) return;
+  if (!file || !state.currentUser || !db) return;
   const status = document.getElementById("profile-status");
   try {
-    if (file.size >= 2 * 1024 * 1024) throw new Error(t("photo_too_large"));
-    if (file.type !== "image/png" || !(await isRealPNG(file))) {
-      throw new Error(t("invalid_png"));
-    }
+    if (file.size > AVATAR_MAX_ORIGINAL_BYTES) throw new Error(t("photo_too_large"));
+    if (!(await readPNGHeader(file))) throw new Error(t("invalid_png"));
     if (status) status.textContent = t("loading");
-    const uid = state.currentUser.uid;
-    const fotoPath = `users/${uid}/avatar.png`;
-    const avatarRef = ref(storage, fotoPath);
-    await uploadBytes(avatarRef, file, { contentType: "image/png" });
-    const fotoURL = await getDownloadURL(avatarRef);
-    const profileRef = doc(db, "users", uid);
-    if (state.profile) {
-      await updateDoc(profileRef, {
-        fotoURL,
-        fotoPath,
-        actualizadoEn: serverTimestamp()
-      });
-    } else {
-      await setDoc(profileRef, {
-        fotoURL,
-        fotoPath,
-        creadoEn: serverTimestamp(),
-        actualizadoEn: serverTimestamp()
-      });
-    }
-    state.profile = { ...(state.profile || {}), fotoURL, fotoPath };
+    await saveAvatarData(await compressProfilePNG(file));
     renderProfile();
     if (status) status.textContent = t("photo_updated");
     showToast(t("photo_updated"));
@@ -1464,19 +1560,20 @@ async function uploadProfilePhoto(event) {
 }
 
 async function removeProfilePhoto() {
-  if (!state.currentUser || !db || !storage) return;
+  if (!state.currentUser || !db) return;
   const status = document.getElementById("profile-status");
   try {
     const uid = state.currentUser.uid;
-    await deleteObject(ref(storage, `users/${uid}/avatar.png`)).catch(() => {});
+    await deleteDoc(avatarRef(uid));
     if (state.profile) {
       await updateDoc(doc(db, "users", uid), {
         fotoURL: null,
-        fotoPath: `users/${uid}/avatar.png`,
+        fotoPath: null,
         actualizadoEn: serverTimestamp()
       });
-      state.profile = { ...state.profile, fotoURL: null };
+      state.profile = { ...state.profile, fotoURL: null, fotoPath: null };
     }
+    state.avatar = null;
     renderProfile();
     if (status) status.textContent = t("photo_removed");
     showToast(t("photo_removed"));
@@ -1556,7 +1653,7 @@ async function saveAdminProfile(event) {
       status: previous.status || "active",
       email: previous.email || null,
       fotoURL: previous.fotoURL || null,
-      fotoPath: previous.fotoPath || `users/${uid}/avatar.png`,
+      fotoPath: previous.fotoPath || null,
       creadoEn: previous.creadoEn || serverTimestamp(),
       actualizadoEn: serverTimestamp()
     });
@@ -1604,7 +1701,7 @@ setInterval(updateClock, 1000);
 
 
 // ---------- v9: preferencias, sincronización y funciones completas ----------
-const APP_VERSION = "9.0.0";
+const APP_VERSION = "10.0.0";
 const FCM_VAPID_KEY = ""; // Pega aquí la clave VAPID pública de Firebase Cloud Messaging.
 const DEFAULT_PREFERENCES = {
   theme: "dark", vision: "none", fontSize: "normal", reduceMotion: false,
@@ -1802,6 +1899,8 @@ function loadLocalDataForUser(uid) {
 }
 function clearUserMemory() {
   stopSyncListeners();
+  state.profile = null;
+  state.avatar = null;
   state.entries = {};
   state.notes = [];
   state.alarms = [];
@@ -2551,6 +2650,7 @@ function collectExportData() {
       role: state.role
     } : null,
     profile: state.profile,
+    avatar: validAvatarData(state.avatar) ? state.avatar : null,
     preferences: state.preferences,
     jobs: state.jobs,
     entries: Object.values(state.entries),
@@ -2588,7 +2688,7 @@ async function deleteMyAccount() {
     for (const name of ["entries", "notes", "alarms", "feedback", "shifts", "jobs", "chatMessages", "preferences", "devices", "backups", "supportTickets"]) {
       await deleteCollectionDocs(name).catch(() => {});
     }
-    await deleteObject(ref(storage, `users/${uid}/avatar.png`)).catch(() => {});
+    await deleteDoc(avatarRef(uid)).catch(() => {});
     await deleteDoc(doc(db, "users", uid)).catch(() => {});
     stopSyncListeners();
     await deleteUser(state.currentUser);
@@ -2607,16 +2707,27 @@ async function createBackup() {
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }),
       `chrosnoglasspro-copia-${new Date().toISOString().slice(0, 10)}.json`
     );
-    if (db && state.currentUser && storage) {
-      const id = makeId("backup");
-      const path = `users/${state.currentUser.uid}/backups/${id}.json`;
-      await uploadBytes(ref(storage, path), new Blob([JSON.stringify(data)], { type: "application/json" }), { contentType: "application/json" });
-      await syncDocument("backups", id, { id, path, createdAtMs: Date.now(), updatedAtMs: Date.now(), version: APP_VERSION });
+    if (db && state.currentUser) {
+      const payload = JSON.stringify(data);
+      if (payload.length <= BACKUP_MAX_PAYLOAD_CHARS) {
+        const id = makeId("backup");
+        await syncDocument("backups", id, {
+          id, payload, byteSize: new Blob([payload]).size,
+          createdAtMs: Date.now(), updatedAtMs: Date.now(), version: APP_VERSION
+        });
+      }
+      // Si no cabe con seguridad en un documento Firestore, la copia
+      // descargada localmente sigue siendo la copia completa.
     }
     if (status) status.textContent = t("backup_done");
   } catch (_) {
     if (status) status.textContent = t("error_generic_action");
   }
+}
+async function restoreAvatarFromBackup(data) {
+  if (!db || !state.currentUser || !validAvatarData(data?.avatar)) return;
+  await saveAvatarData(data.avatar);
+  renderProfile();
 }
 function mergeImportedData(data) {
   if (!data || data.app !== "ChrosnoGlassPro") throw new Error("invalid");
@@ -2657,6 +2768,7 @@ async function importBackup(event) {
     const data = JSON.parse(await file.text());
     mergeImportedData(data);
     await uploadAllLocalData();
+    await restoreAvatarFromBackup(data);
     if (status) status.textContent = t("backup_done");
   } catch (_) {
     if (status) status.textContent = t("import_invalid");
@@ -2665,18 +2777,18 @@ async function importBackup(event) {
 async function restoreLatestBackup() {
   const status = document.getElementById("backup-status");
   try {
-    if (!db || !state.currentUser || !storage) throw new Error("backup");
+    if (!db || !state.currentUser) throw new Error("backup");
     if (!window.confirm(t("restore_confirm"))) return;
     const snap = await getDocs(userCollection("backups"));
     const backups = snap.docs.map((item) => ({ id: item.id, ...item.data() }))
-      .filter((item) => item.path && !item.deleted)
+      .filter((item) => typeof item.payload === "string" &&
+        item.payload.length <= BACKUP_MAX_PAYLOAD_CHARS && !item.deleted)
       .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
     if (!backups.length) throw new Error("backup");
-    const url = await getDownloadURL(ref(storage, backups[0].path));
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("backup");
-    mergeImportedData(await response.json());
+    const data = JSON.parse(backups[0].payload);
+    mergeImportedData(data);
     await uploadAllLocalData();
+    await restoreAvatarFromBackup(data);
     if (status) status.textContent = t("backup_done");
   } catch (_) {
     if (status) status.textContent = t("import_invalid");

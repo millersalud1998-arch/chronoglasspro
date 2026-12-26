@@ -1,9 +1,47 @@
 {
   "indexes": [
-    {"collectionGroup": "members", "queryScope": "COLLECTION_GROUP", "fields": [{"fieldPath": "uid", "order": "ASCENDING"}]},
-    {"collectionGroup": "invites", "queryScope": "COLLECTION_GROUP", "fields": [{"fieldPath": "email", "order": "ASCENDING"}, {"fieldPath": "status", "order": "ASCENDING"}]},
-    {"collectionGroup": "entries", "queryScope": "COLLECTION_GROUP", "fields": [{"fieldPath": "teamId", "order": "ASCENDING"}, {"fieldPath": "date", "order": "ASCENDING"}]},
-    {"collectionGroup": "feedback", "queryScope": "COLLECTION_GROUP", "fields": [{"fieldPath": "status", "order": "ASCENDING"}, {"fieldPath": "createdAtMs", "order": "DESCENDING"}]}
+    {
+      "collectionGroup": "invites",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "email",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "entries",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "teamId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "feedback",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAtMs",
+          "order": "DESCENDING"
+        }
+      ]
+    }
   ],
   "fieldOverrides": []
 }
