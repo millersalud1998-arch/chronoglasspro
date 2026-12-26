@@ -1,10 +1,14 @@
-const CACHE_NAME = "chrosnoglasspro-v12";
+const CACHE_NAME = "chrosnoglasspro-v15";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./translations.js",
+  "./payroll.js",
+  "./privacy.html",
+  "./terms.html",
+  "./version.json",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",

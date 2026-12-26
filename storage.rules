@@ -35,6 +35,24 @@ service firebase.storage {
         && request.resource.size < 2 * 1024 * 1024;
     }
 
+    match /users/{userId}/backups/{fileName} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.contentType == 'application/json'
+        && request.resource.size > 0
+        && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /users/{userId}/exports/{fileName} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.contentType == 'application/json'
+        && request.resource.size > 0
+        && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
     match /users/{userId}/avatar.png {
       allow get: if signedIn();
       allow create, update: if (isOwner(userId) || isAdmin())

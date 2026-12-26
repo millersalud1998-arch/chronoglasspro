@@ -269,3 +269,71 @@ button:disabled{opacity:.55;cursor:wait}
   body.printing-report .cg-report{border-radius:0;padding:0}
   body.printing-report #nieve{display:none!important}
 }
+
+
+/* Engranaje de configuración / Perfil */
+.cg-settings-gear{display:inline-flex;align-items:center;justify-content:center;width:2.75rem;height:2.75rem;border-radius:.85rem;font-size:1.35rem;line-height:1;cursor:pointer;color:#e0f2fe}
+.cg-settings-gear span{display:inline-block;transition:transform .35s ease}
+.cg-settings-gear:hover span,.cg-settings-gear:focus-visible span{transform:rotate(90deg)}
+.cg-settings-gear:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.cg-settings-gear span{transition:none}}
+
+/* ===== v9: configuración, accesibilidad, trabajo y equipos ===== */
+.cg-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:1rem}
+.cg-settings-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:1.25rem;padding:1rem;display:flex;flex-direction:column;gap:.85rem;min-width:0}
+.cg-settings-card h3{font-weight:800;color:#fff}
+.cg-grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:.75rem}
+.cg-stack{display:flex;flex-direction:column;gap:.75rem}
+.cg-field{display:flex;flex-direction:column;gap:.35rem;font-size:.75rem;color:#cbd5e1;min-width:0}
+.cg-field input,.cg-field select,.cg-field textarea{width:100%}
+.cg-check{display:flex;align-items:flex-start;gap:.55rem;font-size:.8rem;color:#e2e8f0;cursor:pointer;padding:.45rem 0}
+.cg-check input{margin-top:.15rem}
+.cg-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.cg-list{display:flex;flex-direction:column;gap:.5rem}
+.cg-list-item{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);border-radius:.9rem;padding:.7rem .85rem;font-size:.8rem;color:#e2e8f0}
+.cg-muted{font-size:.78rem;color:#94a3b8;line-height:1.5}
+.cg-details{border:1px solid rgba(255,255,255,.1);border-radius:1rem;padding:.75rem;background:rgba(255,255,255,.03)}
+.cg-details summary{cursor:pointer;font-size:.85rem;font-weight:700;color:#a5f3fc}
+.cg-details>*+*{margin-top:.75rem}
+.cg-danger summary{color:#fda4af}
+.cg-legal-links{display:flex;justify-content:center;flex-wrap:wrap;gap:.5rem;font-size:.78rem;color:#67e8f9}
+.cg-legal-links button,.cg-legal-links a{text-decoration:underline;text-underline-offset:3px}
+.cg-badge{display:inline-flex;border-radius:999px;padding:.12rem .45rem;font-size:.65rem;font-weight:800;background:rgba(245,158,11,.18);color:#fcd34d;border:1px solid rgba(245,158,11,.35)}
+html[data-font="small"]{font-size:15px}
+html[data-font="normal"]{font-size:16px}
+html[data-font="large"]{font-size:18px}
+html[data-motion="reduced"] *,html[data-motion="reduced"] *:before,html[data-motion="reduced"] *:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+html[data-motion="reduced"] #nieve,html[data-motion="reduced"] #intro-logo{display:none!important}
+/* Filtros acotados a la app, no a foto/reporte/nieve. */
+html[data-vision="deuteranopia"] #app-screen,html[data-vision="deuteranopia"] #auth-screen{filter:url(#cg-deuteranopia)}
+html[data-vision="protanopia"] #app-screen,html[data-vision="protanopia"] #auth-screen{filter:url(#cg-protanopia)}
+html[data-vision="tritanopia"] #app-screen,html[data-vision="tritanopia"] #auth-screen{filter:url(#cg-tritanopia)}
+html[data-vision="contrast"]{--glass-bg:rgba(0,0,0,.92);--glass-border:rgba(255,255,255,.55)}
+html[data-vision="contrast"] body{background:#000;color:#fff}
+html[data-vision="contrast"] .glass-panel,html[data-vision="contrast"] .glass-panel-soft,html[data-vision="contrast"] .cg-settings-card,html[data-vision="contrast"] .cg-list-item{background:#000;border-color:#fff}
+html[data-vision="contrast"] .glass-input{background:#000;border-color:#fff;color:#fff}
+html[data-vision="contrast"] .glass-btn{background:#111;border-color:#fff;color:#fff}
+html[data-vision="contrast"] a,html[data-vision="contrast"] button{outline-offset:2px}
+html[data-vision="contrast"] :focus-visible{outline:3px solid #ffff00!important}
+/* Tema claro: overrides explícitos sobre utilidades oscuras compiladas. */
+html[data-theme="light"]{--bg-dark:#eef6fb;--glass-bg:rgba(255,255,255,.82);--glass-border:rgba(15,23,42,.14)}
+html[data-theme="light"] body{background:#eef6fb;color:#0f172a}
+html[data-theme="light"] .glass-panel{background:rgba(255,255,255,.84);border-color:rgba(15,23,42,.14);box-shadow:0 12px 35px rgba(15,23,42,.08)}
+html[data-theme="light"] .glass-panel-soft,html[data-theme="light"] .cg-settings-card,html[data-theme="light"] .cg-list-item,html[data-theme="light"] .cg-details{background:rgba(255,255,255,.72);border-color:rgba(15,23,42,.13);color:#0f172a}
+html[data-theme="light"] .glass-input{background:rgba(255,255,255,.92);border-color:rgba(15,23,42,.2);color:#0f172a}
+html[data-theme="light"] .glass-input:-webkit-autofill{-webkit-text-fill-color:#0f172a;-webkit-box-shadow:0 0 0 1000px #fff inset}
+html[data-theme="light"] .glass-btn{background:rgba(255,255,255,.72);border-color:rgba(15,23,42,.16);color:#0f172a}
+html[data-theme="light"] .glass-btn:hover{background:#fff;border-color:rgba(8,145,178,.45)}
+html[data-theme="light"] .text-white,html[data-theme="light"] .cg-settings-card h3,html[data-theme="light"] .cg-sidebar-title{color:#0f172a!important}
+html[data-theme="light"] .text-slate-300,html[data-theme="light"] .text-slate-400,html[data-theme="light"] .cg-muted,html[data-theme="light"] .cg-field,html[data-theme="light"] .cg-check{color:#475569!important}
+html[data-theme="light"] .text-cyan-200,html[data-theme="light"] .text-cyan-300,html[data-theme="light"] .text-cyan-400,html[data-theme="light"] .cg-details summary{color:#0369a1!important}
+html[data-theme="light"] .text-emerald-300{color:#047857!important}
+html[data-theme="light"] .text-rose-300{color:#be123c!important}
+html[data-theme="light"] .text-amber-200,html[data-theme="light"] .text-amber-300{color:#92400e!important}
+html[data-theme="light"] #cg-sidebar{background:rgba(255,255,255,.94);border-color:rgba(15,23,42,.14)}
+html[data-theme="light"] .cg-sidebar-note{color:#64748b}
+html[data-theme="light"] .cal-day{color:#0f172a}
+html[data-theme="light"] select option{background:#fff;color:#0f172a}
+@media print{
+  body.printing-report #view-work{display:none!important}
+}

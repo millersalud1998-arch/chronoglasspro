@@ -1,3 +1,7 @@
 /download /?install=1 302
 /descargar /?install=1 302
 /app /?install=1 302
+/privacy /privacy.html 302
+/privacidad /privacy.html 302
+/terms /terms.html 302
+/terminos /terms.html 302

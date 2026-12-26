@@ -26,6 +26,21 @@
 
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
+  <script>
+    // Preferencias visuales antes del primer pintado: sin destello claro/oscuro.
+    (() => {
+      try {
+        const prefs = JSON.parse(localStorage.getItem("cg_preferences_v9") || "{}");
+        const theme = prefs.theme || "dark";
+        document.documentElement.dataset.theme = theme === "auto"
+          ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+          : theme;
+        document.documentElement.dataset.vision = prefs.vision || "none";
+        document.documentElement.dataset.font = prefs.fontSize || "normal";
+        document.documentElement.dataset.motion = prefs.reduceMotion ? "reduced" : "full";
+      } catch (_) {}
+    })();
+  </script>
   <link rel="stylesheet" href="./style.css" />
 
   <script defer src="https://cdn.jsdelivr.net/npm/lucide@1.96.0/dist/umd/lucide.min.js"></script>
@@ -35,7 +50,9 @@
       "firebase/auth": "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js",
       "firebase/firestore": "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js",
       "firebase/storage": "https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js",
-      "firebase/analytics": "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js"
+      "firebase/analytics": "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js",
+      "firebase/messaging": "https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js",
+      "firebase/functions": "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js"
     } }
   </script>
   <script src="./translations.js"></script>
@@ -46,6 +63,10 @@
   <canvas id="nieve" aria-hidden="true"></canvas>
   <script>
   (() => {
+    try {
+      const prefs = JSON.parse(localStorage.getItem('cg_preferences_v9') || '{}');
+      if (prefs.reduceMotion) return;
+    } catch (_) {}
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const c = document.getElementById('nieve');
     const x = c.getContext('2d', { alpha: true });
@@ -236,6 +257,11 @@
           <span class="block text-xs text-slate-300 mt-0.5" data-i18n="remember_login_help">Si lo marcas, seguirás dentro al volver. El navegador también podrá ofrecer guardar tu correo y contraseña.</span>
         </span>
       </label>
+      <p class="cg-legal-links">
+        <button type="button" onclick="openLegal('privacy')" data-i18n="privacy_policy">Política de privacidad</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" onclick="openLegal('terms')" data-i18n="terms">Términos de uso</button>
+      </p>
     </div>
   </section>
 
@@ -284,7 +310,8 @@
           <button type="button" onclick="setCurrency('EUR')" data-curr="EUR" class="curr-btn px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">EUR</button>
           <button type="button" onclick="setCurrency('USD')" data-curr="USD" class="curr-btn px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">USD</button>
         </div>
-        <button type="button" onclick="logout()" class="glass-btn rounded-xl px-3.5 py-2 text-xs font-medium text-rose-300 cursor-pointer" data-i18n="btn_logout">Salir</button>
+        <button type="button" id="cg-settings-gear" onclick="switchTab('profile')" class="cg-settings-gear glass-btn" aria-label="Abrir configuración" title="Configuración" data-i18n-aria-label="open_settings" data-i18n-title="settings"><span aria-hidden="true">⚙️</span></button>
+        <button type="button" onclick="logout()" class="glass-btn rounded-xl px-3.5 py-2 text-xs font-medium text-rose-300 cursor-pointer" data-i18n="btn_logout">Cerrar sesión</button>
       </div>
     </header>
 
@@ -298,7 +325,8 @@
           <button type="button" onclick="switchTab('notes')" data-tab="notes" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_notes">Bloc de Notas</button>
           <button type="button" onclick="switchTab('alarms')" data-tab="alarms" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_alarms">Alarmas &amp; App Móvil</button>
           <button type="button" onclick="switchTab('feedback')" data-tab="feedback" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_feedback">Reseñas</button>
-          <button type="button" onclick="switchTab('profile')" data-tab="profile" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_profile">Perfil</button>
+          <button type="button" onclick="switchTab('work')" data-tab="work" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_work">Trabajo y equipos</button>
+          <button type="button" onclick="switchTab('profile')" data-tab="profile" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_profile">⚙️ Perfil</button>
           <button type="button" onclick="switchTab('report')" data-tab="report" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer" data-i18n="tab_report">Reporte Mensual</button>
           <button type="button" id="admin-tab-btn" onclick="switchTab('admin')" data-tab="admin" class="tab-btn glass-btn rounded-xl px-4 py-2.5 text-sm font-medium cursor-pointer hidden" data-i18n="tab_admin">Panel Administrador</button>
         </nav>
@@ -351,6 +379,12 @@
         </div>
 
         <form onsubmit="saveDayEntry(event)" class="space-y-3">
+          <div class="cg-grid-2">
+            <label class="cg-field"><span data-i18n="job">Trabajo</span><select id="entry-job" onchange="selectEntryJob(this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"></select></label>
+            <label class="cg-field"><span data-i18n="entry_type">Tipo de día</span><select id="entry-type" onchange="updateLivePreview()" class="glass-input rounded-xl px-3 py-2 text-sm">
+              <option value="work" data-i18n="type_work">Trabajo</option><option value="rest" data-i18n="type_rest">Descanso</option><option value="vacation" data-i18n="type_vacation">Vacaciones</option><option value="sick" data-i18n="type_sick">Enfermedad</option><option value="absence" data-i18n="type_absence">Ausencia</option><option value="holiday" data-i18n="type_holiday">Festivo</option>
+            </select></label>
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs text-slate-300 mb-1" data-i18n="calendar_entry">Entrada (12h)</label>
@@ -391,6 +425,17 @@
           </label>
 
           <input id="entry-note" type="text" maxlength="120" placeholder="Actividad / Turno..." data-i18n-placeholder="activity_placeholder" class="w-full glass-input rounded-xl px-3.5 py-2 text-sm" />
+          <details class="cg-details">
+            <summary data-i18n="section_work">Trabajo y nómina</summary>
+            <div class="cg-grid-2">
+              <label class="cg-field"><span data-i18n="break_minutes">Descanso (minutos)</span><input id="entry-break" type="number" min="0" step="1" value="0" oninput="updateLivePreview()" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="overtime_hours">Horas extra</span><input id="entry-overtime" type="number" min="0" step="0.01" placeholder="Auto" oninput="updateLivePreview()" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="night_hours">Horas nocturnas</span><input id="entry-night" type="number" min="0" step="0.01" placeholder="Auto" oninput="updateLivePreview()" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-check"><input id="entry-paid-absence" type="checkbox" onchange="updateLivePreview()" /> <span data-i18n="paid_absence">Ausencia pagada</span></label>
+              <label class="cg-check"><input id="entry-gps" type="checkbox" /> <span data-i18n="gps_on_save">Guardar GPS en este marcaje</span></label>
+            </div>
+            <div id="entry-history" class="cg-muted"></div>
+          </details>
 
           <div class="glass-panel-soft rounded-2xl p-3 flex items-center justify-between">
             <span class="text-xs text-slate-300" data-i18n="estimated_value">Valor estimado:</span>
@@ -450,6 +495,7 @@
 
     <div id="view-feedback" class="view-transition hidden grid-cols-1 lg:grid-cols-12 gap-5">
       <form onsubmit="submitFeedback(event)" class="lg:col-span-5 glass-panel rounded-3xl p-5 space-y-3">
+        <label class="cg-field"><span data-i18n="rating">Valoración</span><select id="feedback-rating" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>
         <textarea id="feedback-text" rows="4" required placeholder="Tu reseña..." data-i18n-placeholder="feedback_placeholder" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm resize-none"></textarea>
         <button type="submit" class="w-full py-2.5 rounded-xl font-semibold text-sm text-slate-950 bg-emerald-400 cursor-pointer" data-i18n="send_review">Enviar</button>
       </form>
@@ -459,7 +505,7 @@
     <!-- Perfil protegido -->
     <section id="view-profile" class="view-transition hidden glass-panel rounded-3xl p-5 space-y-5">
       <div>
-        <h2 class="text-lg font-bold text-white" data-i18n="profile_title">Perfil</h2>
+        <h2 class="text-lg font-bold text-white" data-i18n="profile_title">⚙️ Perfil</h2>
         <p class="text-xs text-slate-400 mt-1" data-i18n="profile_subtitle">Tu foto es tuya; tus datos protegidos solo los cambia el administrador.</p>
       </div>
       <div class="flex flex-col sm:flex-row gap-5">
@@ -480,6 +526,188 @@
           <p id="profile-status" class="sm:col-span-2 text-xs text-cyan-200" role="status"></p>
         </div>
       </div>
+
+      <div class="cg-settings">
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_appearance">Apariencia y accesibilidad</h3>
+          <div class="cg-grid-2">
+            <label class="cg-field"><span data-i18n="theme">Tema</span><select id="pref-theme" onchange="setPreference('theme',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="dark" data-i18n="theme_dark">Oscuro</option><option value="light" data-i18n="theme_light">Claro</option><option value="auto" data-i18n="theme_auto">Automático</option></select></label>
+            <label class="cg-field"><span data-i18n="vision">Daltonismo</span><select id="pref-vision" onchange="setPreference('vision',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="none" data-i18n="vision_none">Normal</option><option value="deuteranopia" data-i18n="vision_deuteranopia">Deuteranopia</option><option value="protanopia" data-i18n="vision_protanopia">Protanopia</option><option value="tritanopia" data-i18n="vision_tritanopia">Tritanopia</option><option value="contrast" data-i18n="vision_contrast">Alto contraste</option></select></label>
+            <label class="cg-field"><span data-i18n="font_size">Tamaño de letra</span><select id="pref-font" onchange="setPreference('fontSize',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="small" data-i18n="font_small">Pequeña</option><option value="normal" data-i18n="font_normal">Normal</option><option value="large" data-i18n="font_large">Grande</option></select></label>
+            <label class="cg-check"><input id="pref-reduce-motion" type="checkbox" onchange="setPreference('reduceMotion',this.checked)" /> <span data-i18n="reduce_motion">Reducir animaciones, presentación y nieve</span></label>
+          </div>
+        </section>
+
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_region">Idioma y región</h3>
+          <div class="cg-grid-2">
+            <label class="cg-field"><span data-i18n="language">Idioma</span><select id="settings-lang" onchange="changeLanguage(this.value);setPreference('language',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="es">Español</option><option value="en">English</option><option value="de">Deutsch</option><option value="uk">Українська</option><option value="ru">Русский</option><option value="pl">Polski</option><option value="hi">हिन्दी</option></select></label>
+            <label class="cg-field"><span data-i18n="currency">Moneda</span><select id="pref-currency" onchange="setCurrency(this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option>PLN</option><option>EUR</option><option>USD</option><option>GBP</option><option>UAH</option><option>RUB</option><option>INR</option><option>COP</option></select></label>
+            <label class="cg-field"><span data-i18n="timezone">Zona horaria</span><select id="pref-timezone" onchange="setManualTimezone(this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"></select></label>
+            <label class="cg-field"><span data-i18n="hour_format">Formato de hora</span><select id="pref-hour-format" onchange="setPreference('hourFormat',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="12">12h</option><option value="24">24h</option></select></label>
+            <label class="cg-field"><span data-i18n="week_start">Primer día de la semana</span><select id="pref-week-start" onchange="setPreference('weekStart',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="monday" data-i18n="monday">Lunes</option><option value="sunday" data-i18n="sunday">Domingo</option></select></label>
+            <label class="cg-field"><span data-i18n="country">País</span><select id="pref-country" onchange="setPreference('country',this.value)" class="glass-input rounded-xl px-3 py-2 text-sm"><option>PL</option><option>ES</option><option>CO</option><option>DE</option><option>UA</option><option>RU</option><option>IN</option></select></label>
+          </div>
+        </section>
+
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_account">Cuenta y seguridad</h3>
+          <p class="cg-muted"><span data-i18n="role">Rol</span>: <strong id="account-role">—</strong></p>
+          <div id="linked-providers" class="cg-list"></div>
+          <div class="cg-actions">
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="linkProvider('Google')">Google · <span data-i18n="link_provider">Vincular</span></button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="linkProvider('Microsoft')">Microsoft · <span data-i18n="link_provider">Vincular</span></button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="linkProvider('Facebook')">Facebook · <span data-i18n="link_provider">Vincular</span></button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="linkProvider('Apple')">Apple · <span data-i18n="link_provider">Vincular</span></button>
+          </div>
+          <form onsubmit="linkEmailPassword(event)" class="cg-grid-2">
+            <input id="link-email" type="email" autocomplete="email" placeholder="correo@ejemplo.com" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <input id="link-password" type="password" autocomplete="new-password" minlength="6" placeholder="••••••••" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs"><span data-i18n="provider_email">Correo electrónico</span> · <span data-i18n="link_provider">Vincular</span></button>
+          </form>
+          <form onsubmit="linkPhone(event)" class="cg-grid-2">
+            <input id="link-phone" type="tel" autocomplete="tel" placeholder="+48 600 100 200" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <input id="link-phone-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs"><span data-i18n="provider_phone">Teléfono</span> · <span data-i18n="link_provider">Vincular</span></button>
+          </form>
+          <form onsubmit="changePassword(event)" class="cg-grid-2">
+            <label class="cg-field"><span data-i18n="current_password">Contraseña actual</span><input id="current-password" type="password" autocomplete="current-password" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+            <label class="cg-field"><span data-i18n="new_password">Contraseña nueva</span><input id="new-password" type="password" autocomplete="new-password" minlength="6" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="change_password">Cambiar contraseña</button>
+          </form>
+          <div class="cg-actions">
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="exportMyData()" data-i18n="export_data">Exportar mis datos</button>
+            <button type="button" id="cg-settings-logout" onclick="logout()" class="glass-btn rounded-xl px-3 py-2 text-xs text-rose-300" data-i18n="btn_logout">Cerrar sesión</button>
+          </div>
+          <details class="cg-details cg-danger">
+            <summary data-i18n="delete_account">Eliminar cuenta</summary>
+            <p class="cg-muted" data-i18n="delete_account_help">Se pedirán confirmación y reautenticación.</p>
+            <div class="cg-grid-2">
+              <input id="delete-confirm" type="text" autocomplete="off" data-i18n-placeholder="confirm_delete" placeholder="Escribe ELIMINAR para confirmar" class="glass-input rounded-xl px-3 py-2 text-sm" />
+              <input id="delete-password" type="password" autocomplete="current-password" data-i18n-placeholder="current_password" placeholder="Contraseña actual" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            </div>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs text-rose-300" onclick="deleteMyAccount()" data-i18n="delete_account">Eliminar cuenta</button>
+          </details>
+          <p id="account-status" class="cg-muted" role="status"></p>
+        </section>
+
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_notifications">Notificaciones</h3>
+          <label class="cg-check"><input id="pref-notify-clock" type="checkbox" onchange="setNotificationPreference('clock',this.checked)" /> <span data-i18n="notify_clock">Recordatorios de entrada y salida</span></label>
+          <label class="cg-check"><input id="pref-notify-alarms" type="checkbox" onchange="setNotificationPreference('alarms',this.checked)" /> <span data-i18n="notify_alarms">Alarmas</span></label>
+          <label class="cg-check"><input id="pref-notify-chat" type="checkbox" onchange="setNotificationPreference('chat',this.checked)" /> <span data-i18n="notify_chat">Avisos del chat</span></label>
+          <div class="cg-actions">
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="enableNotifications()" data-i18n="enable_notifications">Activar notificaciones</button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="enablePushNotifications()" data-i18n="push_notifications">Notificaciones push</button>
+          </div>
+          <p id="notification-status" class="cg-muted" role="status"></p>
+        </section>
+
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_privacy">Privacidad</h3>
+          <label class="cg-check"><input id="pref-gps" type="checkbox" onchange="setPreference('gpsEnabled',this.checked)" /> <span data-i18n="gps_setting">Permitir GPS al guardar un marcaje</span></label>
+          <label class="cg-check"><input id="pref-analytics" type="checkbox" onchange="setAnalyticsPreference(this.checked)" /> <span data-i18n="analytics_setting">Analítica opcional</span></label>
+          <div class="cg-actions">
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="openLegal('privacy')" data-i18n="privacy_policy">Política de privacidad</button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="openLegal('terms')" data-i18n="terms">Términos de uso</button>
+          </div>
+        </section>
+
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_data">Datos y copias de seguridad</h3>
+          <p class="cg-muted"><span data-i18n="sync_status">Sincronización</span>: <span id="sync-status">—</span></p>
+          <div class="cg-actions">
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="createBackup()" data-i18n="create_backup">Crear copia de seguridad</button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="restoreLatestBackup()" data-i18n="restore_backup">Restaurar copia</button>
+            <label class="glass-btn rounded-xl px-3 py-2 text-xs cursor-pointer"><span data-i18n="import_backup">Importar copia JSON</span><input id="backup-import" type="file" accept="application/json,.json" class="hidden" onchange="importBackup(event)" /></label>
+          </div>
+          <p id="backup-status" class="cg-muted" role="status"></p>
+        </section>
+
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_app">Aplicación</h3>
+          <p class="cg-muted"><span data-i18n="app_version">Versión</span>: <strong id="app-version">9.0.0</strong></p>
+          <p class="cg-muted" data-i18n="logo_pending">Logo provisional: sustitúyelo por el definitivo cuando esté listo.</p>
+          <div class="cg-actions">
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="openDownloadCenter()" data-i18n="install_app">Descargar App</button>
+            <button type="button" class="glass-btn rounded-xl px-3 py-2 text-xs" onclick="checkForUpdates()" data-i18n="check_updates">Comprobar actualizaciones</button>
+          </div>
+          <details class="cg-details"><summary data-i18n="help">Ayuda</summary><p class="cg-muted" data-i18n="help_body">Si algo no sincroniza, revisa tu conexión.</p></details>
+          <form onsubmit="reportProblem(event)" class="cg-stack">
+            <label class="cg-field"><span data-i18n="report_problem">Reportar un problema</span><textarea id="support-text" rows="3" required data-i18n-placeholder="support_placeholder" placeholder="Describe el problema..." class="glass-input rounded-xl px-3 py-2 text-sm"></textarea></label>
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="send">Enviar</button>
+          </form>
+          <p id="app-status" class="cg-muted" role="status"></p>
+        </section>
+      </div>
+
+    </section>
+
+
+    <!-- Trabajo, turnos, festivos, equipos e invitaciones -->
+    <section id="view-work" class="view-transition hidden glass-panel rounded-3xl p-5 space-y-5">
+      <div><h2 class="text-lg font-bold text-white" data-i18n="work_title">Trabajos, turnos y equipos</h2><p class="cg-muted" data-i18n="sync_offline">Sin conexión: se guardará y sincronizará después</p></div>
+      <div class="cg-settings">
+        <section class="cg-settings-card">
+          <h3 data-i18n="jobs">Trabajos / empresas / proyectos</h3>
+          <form onsubmit="saveJob(event)" class="cg-stack">
+            <input id="job-id" type="hidden" />
+            <div class="cg-grid-2">
+              <label class="cg-field"><span data-i18n="job_name">Nombre del trabajo</span><input id="job-name" required maxlength="80" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="company">Empresa</span><input id="job-company" maxlength="80" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="project">Proyecto</span><input id="job-project" maxlength="80" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="pay_rate">Pago / Hora</span><input id="job-rate" type="number" min="0" step="0.01" value="0" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="currency">Moneda</span><select id="job-currency" class="glass-input rounded-xl px-3 py-2 text-sm"><option>PLN</option><option>EUR</option><option>USD</option><option>GBP</option><option>UAH</option><option>RUB</option><option>INR</option><option>COP</option></select></label>
+              <label class="cg-field"><span data-i18n="country">País</span><select id="job-country" class="glass-input rounded-xl px-3 py-2 text-sm"><option>PL</option><option>ES</option><option>CO</option><option>DE</option><option>UA</option><option>RU</option><option>IN</option></select></label>
+              <label class="cg-field"><span data-i18n="overtime_threshold">Horas antes de extra</span><input id="job-overtime-threshold" type="number" min="0" step="0.25" value="8" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="overtime_multiplier">Multiplicador extra</span><input id="job-overtime-multiplier" type="number" min="0" step="0.05" value="1" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="night_multiplier">Multiplicador nocturno</span><input id="job-night-multiplier" type="number" min="0" step="0.05" value="1" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="weekend_multiplier">Multiplicador fin de semana</span><input id="job-weekend-multiplier" type="number" min="0" step="0.05" value="1" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="holiday_multiplier">Multiplicador festivo</span><input id="job-holiday-multiplier" type="number" min="0" step="0.05" value="1" class="glass-input rounded-xl px-3 py-2 text-sm" /></label>
+              <label class="cg-field"><span data-i18n="teams">Equipos</span><select id="job-team" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="">—</option></select></label>
+            </div>
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="add_job">Añadir trabajo</button>
+          </form>
+          <div id="jobs-list" class="cg-list"></div>
+        </section>
+        <section class="cg-settings-card">
+          <h3 data-i18n="shifts">Turnos</h3>
+          <form onsubmit="saveShift(event)" class="cg-grid-2">
+            <input id="shift-date" type="date" required class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <select id="shift-job" class="glass-input rounded-xl px-3 py-2 text-sm"></select>
+            <input id="shift-start" type="time" required class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <input id="shift-end" type="time" required class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <input id="shift-note" maxlength="120" data-i18n-placeholder="activity_placeholder" placeholder="Actividad / Turno..." class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="add_shift">Añadir turno</button>
+          </form>
+          <div id="shifts-list" class="cg-list"></div>
+          <h3 data-i18n="custom_holidays">Festivos personalizados</h3>
+          <form onsubmit="saveCustomHoliday(event)" class="cg-grid-2">
+            <input id="holiday-date" type="date" required class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <input id="holiday-name" maxlength="80" data-i18n-placeholder="holiday_name" placeholder="Nombre del festivo" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="add_holiday">Añadir festivo</button>
+          </form>
+          <div id="holidays-list" class="cg-list"></div>
+        </section>
+        <section class="cg-settings-card">
+          <h3 data-i18n="section_teams">Equipos y empresas</h3>
+          <form onsubmit="createTeam(event)" class="cg-grid-2">
+            <input id="team-name" required maxlength="80" data-i18n-placeholder="team_name" placeholder="Nombre del equipo o empresa" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <select id="team-type" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="team" data-i18n="teams">Equipos</option><option value="company" data-i18n="company">Empresa</option></select>
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="create_team">Crear equipo/empresa</button>
+          </form>
+          <div id="teams-list" class="cg-list"></div>
+          <form onsubmit="inviteToTeam(event)" class="cg-grid-2">
+            <select id="invite-team" class="glass-input rounded-xl px-3 py-2 text-sm"></select>
+            <input id="invite-email" type="email" required data-i18n-placeholder="invite_email" placeholder="Correo de la persona invitada" class="glass-input rounded-xl px-3 py-2 text-sm" />
+            <select id="invite-role" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="employee" data-i18n="role_employee">Empleado</option><option value="supervisor" data-i18n="role_supervisor">Supervisor</option><option value="admin" data-i18n="role_admin">Administrador</option><option value="company" data-i18n="role_company">Empresa</option></select>
+            <button type="submit" class="glass-btn rounded-xl px-3 py-2 text-xs" data-i18n="invite">Invitar</button>
+          </form>
+          <h3 data-i18n="invitations">Invitaciones</h3>
+          <div id="invitations-list" class="cg-list"></div>
+          <p id="team-status" class="cg-muted" role="status"></p>
+        </section>
+      </div>
     </section>
 
     <!-- Reporte mensual / empleador -->
@@ -488,6 +716,7 @@
         <button type="button" onclick="exportMonthAsPDF()" class="px-4 py-2.5 rounded-xl bg-emerald-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="print_pdf">Imprimir / PDF</button>
         <button type="button" onclick="exportMonthAsPNG()" class="px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="download_png">Descargar PNG</button>
         <button type="button" onclick="exportMonthReport()" class="glass-btn px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer" data-i18n="download_csv">Descargar CSV</button>
+        <button type="button" onclick="exportMonthExcel()" class="glass-btn px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer" data-i18n="download_excel">Descargar Excel</button>
       </div>
       <article id="employer-report" class="cg-report"></article>
     </section>
@@ -498,8 +727,14 @@
         <h2 class="text-lg font-bold text-white" data-i18n="tab_admin">Panel Administrador</h2>
         <p class="text-xs text-slate-400 mt-1" data-i18n="admin_subtitle">Solo visible para administradores. Aquí se completan los datos protegidos.</p>
       </div>
+      <div class="cg-grid-2">
+        <input id="admin-search" type="search" oninput="renderAdminUsers()" data-i18n-placeholder="admin_search" placeholder="Buscar por nombre, correo o UID" class="glass-input rounded-xl px-3 py-2 text-sm" />
+        <select id="admin-filter-role" onchange="renderAdminUsers()" class="glass-input rounded-xl px-3 py-2 text-sm"><option value="" data-i18n="all">Todos</option><option value="employee" data-i18n="role_employee">Empleado</option><option value="supervisor" data-i18n="role_supervisor">Supervisor</option><option value="admin" data-i18n="role_admin">Administrador</option><option value="company" data-i18n="role_company">Empresa</option></select>
+        <input id="admin-filter-country" maxlength="2" oninput="renderAdminUsers()" data-i18n-placeholder="registration_country" placeholder="País de registro" class="glass-input rounded-xl px-3 py-2 text-sm uppercase" />
+      </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" onclick="loadAdminUsers()" class="px-4 py-2.5 rounded-xl bg-cyan-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="load_users">Cargar usuarios</button>
+        <button type="button" onclick="exportAdminUsers()" class="glass-btn px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer" data-i18n="export_users">Exportar usuarios</button>
       </div>
       <div id="admin-users" class="space-y-2"></div>
       <form onsubmit="saveAdminProfile(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -508,11 +743,26 @@
         <div><label class="block text-xs text-slate-300 mb-1" data-i18n="surnames">Apellidos</label><input id="admin-surnames" required maxlength="120" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
         <div><label class="block text-xs text-slate-300 mb-1" data-i18n="phone_optional">Teléfono (opcional)</label><input id="admin-phone" type="tel" placeholder="+48 600 100 200" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
         <div><label class="block text-xs text-slate-300 mb-1" data-i18n="registration_country">País de registro</label><input id="admin-country" required maxlength="2" placeholder="PL" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm uppercase" /></div>
+        <div><label class="block text-xs text-slate-300 mb-1" data-i18n="role">Rol</label><select id="admin-role" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm"><option value="employee" data-i18n="role_employee">Empleado</option><option value="supervisor" data-i18n="role_supervisor">Supervisor</option><option value="admin" data-i18n="role_admin">Administrador</option><option value="company" data-i18n="role_company">Empresa</option></select></div>
+        <div><label class="block text-xs text-slate-300 mb-1" data-i18n="company">Empresa</label><input id="admin-company" maxlength="80" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" /></div>
         <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-400 text-slate-950 text-sm font-semibold cursor-pointer" data-i18n="save_profile">Guardar perfil protegido</button>
         <p id="admin-status" class="sm:col-span-2 text-xs text-cyan-200" role="status"></p>
       </form>
     </section>
       </div>
+    </div>
+  </div>
+
+
+  <div id="legal-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-3">
+        <h3 id="legal-title" class="text-lg font-bold text-white">ChrosnoGlassPro</h3>
+        <button type="button" onclick="closeLegal()" class="glass-btn px-2.5 py-1 rounded-xl text-slate-300 cursor-pointer" data-i18n-aria-label="close" aria-label="Cerrar">&times;</button>
+      </div>
+      <p id="legal-body" class="text-sm text-slate-200 leading-relaxed"></p>
+      <p class="text-xs text-amber-300" data-i18n="legal_placeholder">Texto editable: complétalo con tus datos legales antes de publicar en Play Store.</p>
+      <p class="cg-legal-links"><a href="./privacy.html" data-i18n="privacy_policy">Política de privacidad</a><span>·</span><a href="./terms.html" data-i18n="terms">Términos de uso</a></p>
     </div>
   </div>
 
@@ -557,6 +807,11 @@
     </div>
   </div>
 
+  <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+    <filter id="cg-deuteranopia"><feColorMatrix type="matrix" values="0.625 0.375 0 0 0 0.7 0.3 0 0 0 0 0.3 0.7 0 0 0 0 0 1 0"/></filter>
+    <filter id="cg-protanopia"><feColorMatrix type="matrix" values="0.567 0.433 0 0 0 0.558 0.442 0 0 0 0 0.242 0.758 0 0 0 0 0 1 0"/></filter>
+    <filter id="cg-tritanopia"><feColorMatrix type="matrix" values="0.95 0.05 0 0 0 0 0.433 0.567 0 0 0 0.475 0.525 0 0 0 0 0 1 0"/></filter>
+  </svg>
   <div id="intro-logo" role="presentation" aria-hidden="true">
     <div class="intro-centro">
       <div class="intro-emblema">
@@ -577,6 +832,10 @@
   (() => {
     const introInicial = document.getElementById('intro-logo');
     if (!introInicial) return;
+    try {
+      const prefs = JSON.parse(localStorage.getItem('cg_preferences_v9') || '{}');
+      if (prefs.reduceMotion) { introInicial.remove(); return; }
+    } catch (_) {}
     const plantilla = introInicial.outerHTML;
     let temporizador = 0;
 
@@ -590,6 +849,10 @@
     };
 
     const mostrarIntro = () => {
+      try {
+        const prefs = JSON.parse(localStorage.getItem('cg_preferences_v9') || '{}');
+        if (prefs.reduceMotion) return;
+      } catch (_) {}
       if (document.getElementById('intro-logo')) return;
       const plantillaActual = plantilla.replace(
         /(<div class="intro-frase" data-i18n="tagline">)[^<]*(<\/div>)/,
